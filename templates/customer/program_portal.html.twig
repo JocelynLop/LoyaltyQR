@@ -1,0 +1,268 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Portal público de registro y acceso a un programa (`/p/{token}` — `CustomerPortalController::programPortal`).
+    Es la página destino cuando un cliente escanea el código QR impreso del establecimiento.
+    - Banner superior con identidad del negocio, título del programa, premio y meta de sellos.
+    - Dos pestañas manejadas por `public/js/customer-portal.js`:
+      1. `Registrarme` (`mode="register"`): alta de cliente + creación de contraseña + emisión de tarjeta.
+      2. `Ya tengo tarjeta` (`mode="lookup"`): login con correo/teléfono y contraseña dentro del negocio.
+#}
+
+{% block title %}{{ program.title }} — {{ business.businessName }}{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261205">
+{% endblock %}
+
+{% block body %}
+<div class="cust-page">
+    <div class="cust-shell">
+        <section class="cust-brand-banner cust-brand-banner--{{ business.cardStyle ?: 'gradient' }}">
+            <div class="cust-brand-head">
+                {% if business.logoPath %}
+                    <img src="{{ business.logoPath }}" alt="{{ business.businessName }}" class="cust-brand-logo">
+                {% else %}
+                    <span class="cust-brand-avatar lq-font-display">
+                        {{ business.businessName|slice(0, 2)|upper }}
+                    </span>
+                {% endif %}
+                <div class="cust-brand-meta">
+                    <span class="cust-eyebrow">{{ business.cardSubtitle ?: 'Programa de lealtad' }}</span>
+                    <h1 class="cust-business-name lq-font-display">{{ business.businessName }}</h1>
+                    {% if business.description %}
+                        <p class="cust-business-desc">{{ business.description }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="cust-program-highlight">
+                <div class="cust-program-main">
+                    <span class="cust-program-tag">Recompensa</span>
+                    <h2 class="cust-program-title lq-font-display">{{ program.title }}</h2>
+                    <p class="cust-program-reward">{{ program.rewardDescription }}</p>
+                </div>
+                <div class="cust-program-goal">
+                    <strong class="cust-goal-num lq-font-display">{{ program.requiredStamps }}</strong>
+                    <span class="cust-goal-label">sellos</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="cust-card">
+            <div class="cust-tabs" role="tablist" aria-label="Opciones de cliente">
+                <button
+                    type="button"
+                    role="tab"
+                    id="tabRegister"
+                    aria-selected="{{ activeTab == 'register' ? 'true' : 'false' }}"
+                    data-tab="register"
+                    class="cust-tab {{ activeTab == 'register' ? 'is-active' : '' }}"
+                >
+                    Registrarme
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    id="tabLookup"
+                    aria-selected="{{ activeTab == 'lookup' ? 'true' : 'false' }}"
+                    data-tab="lookup"
+                    class="cust-tab {{ activeTab == 'lookup' ? 'is-active' : '' }}"
+                >
+                    Ya tengo tarjeta
+                </button>
+            </div>
+
+            {% if error %}
+                <div class="cust-alert cust-alert--error" role="alert">
+                    {{ error }}
+                </div>
+            {% endif %}
+
+            <div
+                id="panelRegister"
+                role="tabpanel"
+                aria-labelledby="tabRegister"
+                class="cust-panel {{ activeTab == 'register' ? 'is-active' : '' }}"
+            >
+                <p class="cust-panel-intro">
+                    Crea tu tarjeta digital en segundos para acumular sellos en <strong>{{ business.businessName }}</strong>. Protege tu cuenta con una contraseña.
+                </p>
+
+                <form method="post" class="cust-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('customer_portal_' ~ program.qrToken) }}">
+                    <input type="hidden" name="mode" value="register">
+
+                    <div class="cust-field">
+                        <label for="custName" class="cust-label">Nombre completo</label>
+                        <input
+                            type="text"
+                            id="custName"
+                            name="name"
+                            value="{{ formData.name }}"
+                            placeholder="Ej. María López"
+                            autocomplete="name"
+                            required
+                            class="cust-input"
+                        >
+                    </div>
+
+                    <div class="cust-field">
+                        <label for="custPhone" class="cust-label">Teléfono</label>
+                        <input
+                            type="tel"
+                            id="custPhone"
+                            name="phone"
+                            value="{{ formData.phone }}"
+                            placeholder="Ej. 5512345678"
+                            autocomplete="tel"
+                            required
+                            class="cust-input"
+                        >
+                    </div>
+
+                    <div class="cust-field">
+                        <label for="custEmail" class="cust-label">Correo electrónico</label>
+                        <input
+                            type="email"
+                            id="custEmail"
+                            name="email"
+                            value="{{ formData.email }}"
+                            placeholder="tu@correo.com"
+                            autocomplete="email"
+                            required
+                            class="cust-input"
+                        >
+                    </div>
+
+                    <div class="cust-field">
+                        <label for="custPassword" class="cust-label">Contraseña</label>
+                        <div class="cust-password-wrap">
+                            <input
+                                type="password"
+                                id="custPassword"
+                                name="password"
+                                minlength="6"
+                                autocomplete="new-password"
+                                placeholder="Mínimo 6 caracteres"
+                                required
+                                class="cust-input cust-input--password"
+                            >
+                            <button
+                                type="button"
+                                class="cust-toggle-pass js-toggle-password"
+                                data-target="custPassword"
+                                aria-label="Mostrar u ocultar contraseña"
+                            >
+                                Ver
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="cust-field">
+                        <label for="custPasswordConfirm" class="cust-label">Confirmar contraseña</label>
+                        <div class="cust-password-wrap">
+                            <input
+                                type="password"
+                                id="custPasswordConfirm"
+                                name="password_confirm"
+                                minlength="6"
+                                autocomplete="new-password"
+                                placeholder="Repite tu contraseña"
+                                required
+                                class="cust-input cust-input--password"
+                            >
+                            <button
+                                type="button"
+                                class="cust-toggle-pass js-toggle-password"
+                                data-target="custPasswordConfirm"
+                                aria-label="Mostrar u ocultar confirmación de contraseña"
+                            >
+                                Ver
+                            </button>
+                        </div>
+                        <span class="cust-field-hint">Usa la misma contraseña en otros establecimientos para ver todas tus tarjetas juntas al iniciar sesión.</span>
+                    </div>
+
+                    <button type="submit" class="cust-submit">
+                        Obtener mi tarjeta
+                    </button>
+                </form>
+            </div>
+
+            <div
+                id="panelLookup"
+                role="tabpanel"
+                aria-labelledby="tabLookup"
+                class="cust-panel {{ activeTab == 'lookup' ? 'is-active' : '' }}"
+            >
+                <p class="cust-panel-intro">
+                    Inicia sesión con tu correo o teléfono y contraseña para abrir tu tarjeta de <strong>{{ program.title }}</strong>.
+                </p>
+
+                <form method="post" class="cust-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('customer_portal_' ~ program.qrToken) }}">
+                    <input type="hidden" name="mode" value="lookup">
+
+                    <div class="cust-field">
+                        <label for="custIdentifier" class="cust-label">Correo electrónico o teléfono</label>
+                        <input
+                            type="text"
+                            id="custIdentifier"
+                            name="identifier"
+                            value="{{ formData.identifier }}"
+                            placeholder="tu@correo.com o 5512345678"
+                            autocomplete="username"
+                            required
+                            class="cust-input"
+                        >
+                    </div>
+
+                    <div class="cust-field">
+                        <label for="custLookupPassword" class="cust-label">Contraseña</label>
+                        <div class="cust-password-wrap">
+                            <input
+                                type="password"
+                                id="custLookupPassword"
+                                name="password"
+                                autocomplete="current-password"
+                                placeholder="••••••••"
+                                required
+                                class="cust-input cust-input--password"
+                            >
+                            <button
+                                type="button"
+                                class="cust-toggle-pass js-toggle-password"
+                                data-target="custLookupPassword"
+                                aria-label="Mostrar u ocultar contraseña"
+                            >
+                                Ver
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="cust-submit">
+                        Iniciar sesión y ver tarjeta
+                    </button>
+                </form>
+            </div>
+
+            <div class="cust-footer-links">
+                <a href="{{ path('app_home') }}" class="cust-link">
+                    ← Volver al inicio
+                </a>
+                <a href="{{ path('app_business_customer_portal', {id: business.id, back: portalPath}) }}" class="cust-link">
+                    Ver mis tarjetas de {{ business.businessName }}
+                </a>
+                {% if business.contactInfo %}
+                    <span class="cust-contact">{{ business.contactInfo }}</span>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_javascripts %}
+    <script src="{{ asset('js/customer-portal.js') }}"></script>
+{% endblock %}

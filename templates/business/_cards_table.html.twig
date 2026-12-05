@@ -1,0 +1,70 @@
+{#
+    Parcial de la tabla de tarjetas de clientes del negocio.
+    Se incluye tanto en la carga inicial (`dashboard.html.twig`) como en la respuesta JSON
+    del endpoint `/dashboard/live-data` para refrescar la tabla en vivo sin recargar la página.
+    Variables requeridas: `cards` (listado de LoyaltyCard) y `stampedTodayMap` (mapa id => bool).
+#}
+{% if cards is empty %}
+    <div class="dash-empty">
+        <p class="dash-empty-title lq-font-display">Todavía no hay clientes con tarjeta activa</p>
+        <p class="dash-empty-desc">Cuando los clientes se registren escaneando tu código QR aparecerán aquí automáticamente.</p>
+    </div>
+{% else %}
+    <div class="dash-table-wrap">
+        <table class="dash-table">
+            <thead>
+                <tr>
+                    <th>Cliente</th>
+                    <th>Programa</th>
+                    <th>Sellos</th>
+                    <th>Canjes</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for card in cards %}
+                    {% set isReady = card.currentStamps >= card.program.requiredStamps %}
+                    {% set stampedToday = stampedTodayMap[card.id] ?? false %}
+                    <tr data-card-id="{{ card.id }}">
+                        <td>
+                            <div class="dash-td-strong">{{ card.customer.name }}</div>
+                            <div class="dash-td-sub">{{ card.customer.email }} · {{ card.customer.phone }}</div>
+                        </td>
+                        <td>{{ card.program.title }}</td>
+                        <td class="dash-td-strong">{{ card.currentStamps }} / {{ card.program.requiredStamps }}</td>
+                        <td>{{ card.redeemedCount }}</td>
+                        <td>
+                            <span class="dash-pill {{ isReady ? 'dash-pill--ready' : '' }}">
+                                {{ isReady ? 'Lista para canje' : (stampedToday ? 'Sellada hoy (1/día)' : 'Activa') }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="dash-table-actions">
+                                {% if not isReady %}
+                                    {% if stampedToday %}
+                                        <span class="dash-pill">Ya sellado hoy</span>
+                                    {% else %}
+                                        <form method="post" action="{{ path('app_business_card_stamp', {id: card.id}) }}" class="dash-inline-form">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
+                                            <button type="submit" class="dash-mini-btn dash-mini-btn--primary">+1 Sello</button>
+                                        </form>
+                                    {% endif %}
+                                {% else %}
+                                    <form method="post" action="{{ path('app_business_card_redeem', {id: card.id}) }}" class="dash-inline-form">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
+                                        <input type="hidden" name="reward_token" value="{{ card.rewardToken }}">
+                                        <button type="submit" class="dash-mini-btn dash-mini-btn--success">Canjear</button>
+                                    </form>
+                                {% endif %}
+                                <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" target="_blank" class="dash-mini-btn dash-mini-btn--ghost">
+                                    Ver tarjeta
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endif %}

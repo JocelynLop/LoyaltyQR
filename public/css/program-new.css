@@ -1,0 +1,186 @@
+/*
+ * Estilos del formulario de nuevo programa (`/program/new` — `templates/program/new.html.twig`).
+ * Destaca la tarjeta centrada, tarjetas radio seleccionables para la regla diaria
+ * (sellos ilimitados vs 1 sello/día) y botón principal teñido con `--lq-brand-color`.
+ */
+.prog-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+}
+
+.prog-card {
+    width: 100%;
+    max-width: 500px;
+    background: var(--lq-bg-surface);
+    border: 1px solid var(--lq-border-color);
+    border-radius: var(--lq-radius-lg);
+    padding: 28px 22px;
+    box-shadow: var(--lq-shadow-card);
+}
+
+.prog-header {
+    margin-bottom: 22px;
+}
+
+.prog-back {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--lq-text-muted);
+    text-decoration: none;
+    margin-bottom: 10px;
+}
+
+.prog-back:hover {
+    color: var(--lq-text-primary);
+}
+
+.prog-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.prog-subtitle {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--lq-text-muted);
+}
+
+.prog-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.prog-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.prog-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--lq-text-secondary);
+}
+
+.prog-input {
+    width: 100%;
+    padding: 11px 14px;
+    font-size: 14px;
+    color: var(--lq-text-primary);
+    background: var(--lq-bg-subtle);
+    border: 1px solid var(--lq-border-color);
+    border-radius: var(--lq-radius-md);
+    outline: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.prog-input:focus {
+    background: var(--lq-bg-surface);
+    border-color: var(--lq-text-primary);
+    box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08);
+}
+
+.prog-actions {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 10px;
+}
+
+.prog-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 11px 16px;
+    border-radius: var(--lq-radius-md);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    border: 0;
+    cursor: pointer;
+}
+
+.prog-btn--cancel {
+    background: var(--lq-bg-surface);
+    color: var(--lq-text-secondary);
+    border: 1px solid var(--lq-border-color);
+}
+
+.prog-btn--save {
+    background: var(--lq-brand-color);
+    color: #ffffff;
+}
+
+.prog-flash {
+    padding: 10px 12px;
+    border-radius: var(--lq-radius-sm);
+    font-size: 13px;
+    margin-bottom: 14px;
+}
+
+.prog-flash--error {
+    background: var(--lq-danger-bg);
+    border: 1px solid var(--lq-danger-border);
+    color: var(--lq-danger-text);
+}
+
+.prog-rule-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+}
+
+.prog-rule-option {
+    cursor: pointer;
+    display: block;
+}
+
+.prog-rule-input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.prog-rule-box {
+    padding: 12px 14px;
+    border-radius: var(--lq-radius-md);
+    border: 2px solid var(--lq-border-color);
+    background: var(--lq-bg-subtle);
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.prog-rule-input:checked + .prog-rule-box {
+    border-color: var(--lq-brand-color);
+    background: #ffffff;
+}
+
+.prog-rule-title {
+    display: block;
+    font-size: 13px;
+    color: var(--lq-text-primary);
+}
+
+.prog-rule-desc {
+    margin: 4px 0 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--lq-text-muted);
+}
+
+@media (min-width: 640px) {
+    .prog-card {
+        padding: 34px 30px;
+    }
+
+    .prog-actions {
+        flex-direction: row;
+        justify-content: flex-end;
+    }
+}

@@ -1,0 +1,67 @@
+/*
+ * Estilos base globales de Loyalty QR (cargado en `templates/base.html.twig`).
+ * Define tokens de diseño (`--lq-*`), reset moderno (`box-sizing`), tipografía
+ * (`Inter` + `Plus Jakarta Sans`) y utilidades de accesibilidad (`.lq-sr-only`).
+ */
+:root {
+    --lq-bg-page: #f4f5f7;
+    --lq-bg-surface: #ffffff;
+    --lq-bg-subtle: #f8fafc;
+    --lq-text-primary: #0f172a;
+    --lq-text-secondary: #475569;
+    --lq-text-muted: #64748b;
+    --lq-border-color: #e2e8f0;
+    --lq-brand-color: #0f172a;
+    --lq-danger-bg: #fef2f2;
+    --lq-danger-border: #fecaca;
+    --lq-danger-text: #b91c1c;
+    --lq-radius-sm: 8px;
+    --lq-radius-md: 12px;
+    --lq-radius-lg: 18px;
+    --lq-shadow-card: 0 4px 20px rgba(15, 23, 42, 0.05);
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    max-width: 100%;
+    overflow-x: clip;
+}
+
+img,
+svg,
+video {
+    max-width: 100%;
+}
+
+.lq-body {
+    min-height: 100vh;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: var(--lq-bg-page);
+    color: var(--lq-text-primary);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+}
+
+.lq-font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+}
+
+.lq-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}

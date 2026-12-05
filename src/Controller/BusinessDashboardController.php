@@ -1,0 +1,998 @@
+<?php
+
+namespace App\Controller;
+
+use App\Entity\Business;
+use App\Entity\LoyaltyCard;
+use App\Entity\StampTransaction;
+use App\Repository\LoyaltyCardRepository;
+use App\Repository\RewardProgramRepository;
+use App\Repository\StampTransactionRepository;
+use App\Service\BrandThemeService;
+use App\Service\PublicUrlService;
+use App\Service\QrCodeService;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\File\Exception\FileException;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+
+/**
+ * Controlador principal del panel administrativo de negocios (`/dashboard/*`).
+ *
+ * Requiere rol `ROLE_USER` (cuenta `Business` autenticada) y centraliza:
+ * - Resumen principal y generación de QR por programa (`index`).
+ * - Endpoint JSON de actualización en tiempo real (`liveData`) basado en firma SHA-1.
+ * - Personalización de marca, logotipo, tarjeta y plantilla de WhatsApp (`customization`).
+ * - Historial de movimientos con filtros por día/mes/todo, tipo y programa (`movements`).
+ * - Detección de clientes inactivos y seguimiento de envíos por WhatsApp (`inactiveCustomers`, `markWhatsappSent`).
+ * - Escáner y verificación de tarjetas QR del cliente (`scan`).
+ * - Otorgamiento de sellos (`addStamp`) y canje único de recompensas (`redeemCard`) con bloqueo pesimista.
+ */
+#[IsGranted('ROLE_USER')]
+class BusinessDashboardController extends AbstractController
+{
+    /**
+     * Pantalla principal del dashboard: muestra KPIs, tarjetas de programas con su QR
+     * público y la tabla de tarjetas emitidas a clientes (con actualización en vivo).
+     */
+    #[Route('/dashboard', name: 'app_business_dashboard')]
+    public function index(
+        Request $request,
+        RewardProgramRepository $programRepository,
+        LoyaltyCardRepository $cardRepository,
+        StampTransactionRepository $transactionRepository,
+        QrCodeService $qrCodeService,
+        PublicUrlService $publicUrlService,
+        EntityManagerInterface $em,
+    ): Response {
+        /** @var Business $business */
+        $business = $this->getUser();
+
+        $snapshot = $this->buildDashboardSnapshot(
+            $business,
+            $programRepository,
+            $cardRepository,
+            $transactionRepository,
+            $em,
+        );
+
+        $programQrs = [];
+        foreach ($snapshot['programs'] as $program) {
+            $relativePath = $this->generateUrl(
+                'app_program_public',
+                ['token' => $program->getQrToken()],
+            );
+            $url = $publicUrlService->buildPublicUrl($request, $relativePath);
+            $programQrs[$program->getId()] = [
+                'url' => $url,
+                'svgDataUri' => $qrCodeService->generateSvgDataUri($url),
+            ];
+        }
+
+        return $this->render('business/dashboard.html.twig', [
+            'business' => $business,
+            'programs' => $snapshot['programs'],
+            'cards' => $snapshot['cards'],
+            'programQrs' => $programQrs,
+            'todayMovementsCount' => $snapshot['todayMovementsCount'],
+            'inactiveCount' => $snapshot['inactiveCount'],
+            'stampedTodayMap' => $snapshot['stampedTodayMap'],
+            'dashboardSignature' => $snapshot['signature'],
+        ]);
+    }
+
+    /**
+     * Endpoint JSON consultado periódicamente por `dashboard.js` (cada 3.5 s) para refrescar
+     * sin recargar la página cuando un cliente se registra, recibe un sello o canjea un premio.
+     *
+     * Compara la firma SHA-1 actual contra el parámetro `?since=` recibido; si no hay cambios,
+     * responde `changed: false` sin re-renderizar la tabla HTML para ahorrar ancho de banda.
+     */
+    #[Route('/dashboard/live-data', name: 'app_business_dashboard_live', methods: ['GET'])]
+    public function liveData(
+        Request $request,
+        RewardProgramRepository $programRepository,
+        LoyaltyCardRepository $cardRepository,
+        StampTransactionRepository $transactionRepository,
+        EntityManagerInterface $em,
+    ): JsonResponse {
+        /** @var Business $business */
+        $business = $this->getUser();
+
+        $snapshot = $this->buildDashboardSnapshot(
+            $business,
+            $programRepository,
+            $cardRepository,
+            $transactionRepository,
+            $em,
+        );
+
+        $since = trim((string) $request->query->get('since', ''));
+        if ($since !== '' && hash_equals($snapshot['signature'], $since)) {
+            return $this->json([
+                'ok' => true,
+                'changed' => false,
+                'signature' => $snapshot['signature'],
+            ]);
+        }
+
+        $cardsHtml = $this->renderView('business/_cards_table.html.twig', [
+            'cards' => $snapshot['cards'],
+            'stampedTodayMap' => $snapshot['stampedTodayMap'],
+        ]);
+
+        return $this->json([
+            'ok' => true,
+            'changed' => true,
+            'signature' => $snapshot['signature'],
+            'stats' => [
+                'programs' => count($snapshot['programs']),
+                'cards' => count($snapshot['cards']),
+                'todayMovements' => $snapshot['todayMovementsCount'],
+                'inactive' => $snapshot['inactiveCount'],
+            ],
+            'cardsHtml' => $cardsHtml,
+        ]);
+    }
+
+    /**
+     * Construye una instantánea consistente del estado actual del negocio para `index()` y `liveData()`.
+     *
+     * Incluye:
+     * - Auto-sanación (healing): si alguna tarjeta ya alcanzó sus sellos requeridos pero aún no tiene
+     *   `status = 'reward_ready'` o le falta `rewardToken`, la corrige automáticamente y persiste.
+     * - Cálculo de métricas del día (`todayMovementsCount`) y clientes con 30+ días inactivos.
+     * - Mapa `stampedTodayMap` para programas con límite de 1 sello por día.
+     * - Firma determinista `sha1` usada para detectar cambios en el polling en tiempo real.
+     *
+     * @return array{
+     *     programs: list<\App\Entity\RewardProgram>,
+     *     cards: list<LoyaltyCard>,
+     *     todayMovementsCount: int,
+     *     inactiveCount: int,
+     *     stampedTodayMap: array<int, bool>,
+     *     signature: string
+     * }
+     */
+    private function buildDashboardSnapshot(
+        Business $business,
+        RewardProgramRepository $programRepository,
+        LoyaltyCardRepository $cardRepository,
+        StampTransactionRepository $transactionRepository,
+        EntityManagerInterface $em,
+    ): array {
+        $programs = $programRepository->findBy(['business' => $business], ['id' => 'DESC']);
+        $cards = $cardRepository->findBy(['business' => $business], ['id' => 'DESC']);
+
+        $healed = false;
+        foreach ($cards as $card) {
+            $required = max(1, $card->getProgram()?->getRequiredStamps() ?? 1);
+            if (($card->getCurrentStamps() ?? 0) >= $required && ($card->getRewardToken() === null || $card->getStatus() !== 'reward_ready')) {
+                $card->setStatus('reward_ready');
+                if ($card->getRewardToken() === null) {
+                    $card->setRewardToken(bin2hex(random_bytes(16)));
+                }
+                $healed = true;
+            }
+        }
+        if ($healed) {
+            $em->flush();
+        }
+
+        $todayStart = new \DateTimeImmutable('today');
+        $todayEnd = $todayStart->modify('+1 day');
+        $todayTransactions = $transactionRepository->findByBusinessFiltered($business, $todayStart, $todayEnd);
+        $inactiveCards = $cardRepository->findInactiveForBusiness($business, 30);
+
+        $now = new \DateTimeImmutable();
+        $stampedTodayMap = [];
+        $signatureParts = [
+            'p:' . count($programs),
+            'tm:' . count($todayTransactions),
+            'in:' . count($inactiveCards),
+        ];
+
+        foreach ($cards as $card) {
+            $isStampedToday = false;
+            if ($card->getProgram()?->isOneStampPerDay()) {
+                $isStampedToday = $transactionRepository->hasEarnedStampToday($card, $now);
+                $stampedTodayMap[$card->getId()] = $isStampedToday;
+            }
+            $signatureParts[] = sprintf(
+                '%d:%d:%d:%s:%d:%s',
+                $card->getId() ?? 0,
+                $card->getCurrentStamps() ?? 0,
+                $card->getRedeemedCount() ?? 0,
+                (string) $card->getStatus(),
+                $isStampedToday ? 1 : 0,
+                (string) ($card->getCustomer()?->getName() ?? ''),
+            );
+        }
+
+        return [
+            'programs' => $programs,
+            'cards' => $cards,
+            'todayMovementsCount' => count($todayTransactions),
+            'inactiveCount' => count($inactiveCards),
+            'stampedTodayMap' => $stampedTodayMap,
+            'signature' => sha1(implode('|', $signatureParts)),
+        ];
+    }
+
+    /**
+     * Módulo de personalización visual y de marca (`/dashboard/personalizacion`).
+     *
+     * Permite configurar:
+     * - Datos del comercio: nombre, subtítulo de tarjeta, descripción y contacto.
+     * - Logotipo: subida segura validando MIME (`png`, `jpg`, `webp`) y tamaño máximo (2 MB),
+     *   renombrado aleatorio (`biz-{id}-{hex}.{ext}`) y borrado del logo anterior al reemplazar o quitar.
+     * - Diseño: color principal/secundario (hex válidos), estilo de tarjeta, icono y forma de sellos.
+     * - WhatsApp: código de país (lada) y plantilla por defecto para reactivación.
+     */
+    #[Route('/dashboard/personalizacion', name: 'app_business_customization', methods: ['GET', 'POST'])]
+    public function customization(
+        Request $request,
+        EntityManagerInterface $em,
+        BrandThemeService $brandThemeService,
+    ): Response {
+        /** @var Business $business */
+        $business = $this->getUser();
+
+        if ($request->isMethod('POST')) {
+            if (!$this->isCsrfTokenValid('business_customization', (string) $request->request->get('_token'))) {
+                $this->addFlash('error', 'Token de seguridad inválido. Intenta nuevamente.');
+
+                return $this->redirectToRoute('app_business_customization');
+            }
+
+            $businessName = trim((string) $request->request->get('businessName'));
+            if ($businessName !== '') {
+                $business->setBusinessName(mb_substr($businessName, 0, 255));
+            }
+
+            $cardSubtitle = trim((string) $request->request->get('cardSubtitle'));
+            $business->setCardSubtitle($cardSubtitle !== '' ? mb_substr($cardSubtitle, 0, 120) : null);
+
+            $description = trim((string) $request->request->get('description'));
+            $business->setDescription($description !== '' ? $description : null);
+
+            $contactInfo = trim((string) $request->request->get('contactInfo'));
+            $business->setContactInfo($contactInfo !== '' ? mb_substr($contactInfo, 0, 255) : null);
+
+            $primaryColor = trim((string) $request->request->get('primaryColor'));
+            if ($brandThemeService->isValidHexColor($primaryColor)) {
+                $business->setPrimaryColor(strtolower($primaryColor));
+            }
+
+            $secondaryColor = trim((string) $request->request->get('secondaryColor'));
+            if ($secondaryColor === '') {
+                $business->setSecondaryColor(null);
+            } elseif ($brandThemeService->isValidHexColor($secondaryColor)) {
+                $business->setSecondaryColor(strtolower($secondaryColor));
+            }
+
+            $cardStyle = trim((string) $request->request->get('cardStyle', 'gradient'));
+            if (array_key_exists($cardStyle, BrandThemeService::CARD_STYLES)) {
+                $business->setCardStyle($cardStyle);
+            }
+
+            $stampIcon = trim((string) $request->request->get('stampIcon', 'check'));
+            if (array_key_exists($stampIcon, BrandThemeService::STAMP_ICONS)) {
+                $business->setStampIcon($stampIcon);
+            }
+
+            $stampShape = trim((string) $request->request->get('stampShape', 'circle'));
+            if (array_key_exists($stampShape, BrandThemeService::STAMP_SHAPES)) {
+                $business->setStampShape($stampShape);
+            }
+
+            $countryCode = preg_replace('/\D+/', '', (string) $request->request->get('whatsappCountryCode', '52')) ?? '52';
+            $business->setWhatsappCountryCode($countryCode !== '' ? substr($countryCode, 0, 6) : '52');
+
+            $whatsappTemplate = trim((string) $request->request->get('whatsappTemplate'));
+            $business->setWhatsappTemplate($whatsappTemplate !== '' ? $whatsappTemplate : null);
+
+            if ($request->request->getBoolean('remove_logo')) {
+                $this->deleteLocalLogoIfExists($business->getLogoPath());
+                $business->setLogoPath(null);
+            }
+
+            /** @var UploadedFile|null $logoFile */
+            $logoFile = $request->files->get('logoFile');
+            if ($logoFile instanceof UploadedFile) {
+                if (!$logoFile->isValid()) {
+                    $this->addFlash('error', 'Error al subir el archivo del logotipo. Verifica que no supere el tamaño permitido.');
+
+                    return $this->redirectToRoute('app_business_customization');
+                }
+
+                $allowedMimes = [
+                    'image/png' => 'png',
+                    'image/jpeg' => 'jpg',
+                    'image/webp' => 'webp',
+                ];
+                $mime = $logoFile->getMimeType();
+                if (!isset($allowedMimes[$mime])) {
+                    $this->addFlash('error', 'El logotipo debe ser una imagen PNG, JPG o WEBP.');
+
+                    return $this->redirectToRoute('app_business_customization');
+                }
+                if ($logoFile->getSize() > 2 * 1024 * 1024) {
+                    $this->addFlash('error', 'El logotipo no debe pesar más de 2 MB.');
+
+                    return $this->redirectToRoute('app_business_customization');
+                }
+
+                $uploadDir = $this->getParameter('kernel.project_dir') . '/public/uploads/logos';
+                if (!is_dir($uploadDir)) {
+                    mkdir($uploadDir, 0775, true);
+                }
+
+                $newFilename = sprintf('biz-%d-%s.%s', $business->getId(), bin2hex(random_bytes(8)), $allowedMimes[$mime]);
+                try {
+                    $logoFile->move($uploadDir, $newFilename);
+                    $this->deleteLocalLogoIfExists($business->getLogoPath());
+                    $business->setLogoPath('/uploads/logos/' . $newFilename);
+                } catch (FileException) {
+                    $this->addFlash('error', 'No pudimos guardar el archivo del logotipo.');
+
+                    return $this->redirectToRoute('app_business_customization');
+                }
+            }
+
+            $em->flush();
+            $this->addFlash('success', 'Personalización guardada. Tus tarjetas y portal ya reflejan el nuevo diseño.');
+
+            return $this->redirectToRoute('app_business_customization');
+        }
+
+        return $this->render('business/customization.html.twig', [
+            'business' => $business,
+            'cardStyles' => BrandThemeService::CARD_STYLES,
+            'stampIcons' => BrandThemeService::STAMP_ICONS,
+            'stampShapes' => BrandThemeService::STAMP_SHAPES,
+            'colorPresets' => BrandThemeService::COLOR_PRESETS,
+            'effectiveWhatsappTemplate' => $brandThemeService->resolveEffectiveWhatsappTemplate($business),
+        ]);
+    }
+
+    /**
+     * Historial de movimientos de sellos y canjes (`/dashboard/movimientos`).
+     *
+     * Soporta tres modos de periodo (`day`, `month`, `all`) combinables con filtro por tipo
+     * (`all`, `earn`, `redeem`) y por programa específico. Agrupa los resultados por fecha
+     * para mostrar tanto un resumen diario como el listado detallado de transacciones.
+     */
+    #[Route('/dashboard/movimientos', name: 'app_business_movements', methods: ['GET'])]
+    public function movements(
+        Request $request,
+        StampTransactionRepository $transactionRepository,
+        RewardProgramRepository $programRepository,
+    ): Response {
+        /** @var Business $business */
+        $business = $this->getUser();
+
+        $now = new \DateTimeImmutable();
+        $mode = $request->query->getString('mode', 'day');
+        if (!in_array($mode, ['day', 'month', 'all'], true)) {
+            $mode = 'day';
+        }
+
+        $dayParam = $request->query->getString('day', $now->format('Y-m-d'));
+        $monthParam = $request->query->getString('month', $now->format('Y-m'));
+        $typeParam = $request->query->getString('type', 'all');
+        if (!in_array($typeParam, ['all', 'earn', 'redeem'], true)) {
+            $typeParam = 'all';
+        }
+        $programId = max(0, $request->query->getInt('program', 0));
+
+        $start = null;
+        $end = null;
+
+        if ($mode === 'day') {
+            $parsedDay = \DateTimeImmutable::createFromFormat('!Y-m-d', $dayParam);
+            if ($parsedDay === false) {
+                $parsedDay = $now->setTime(0, 0);
+                $dayParam = $parsedDay->format('Y-m-d');
+            }
+            $start = $parsedDay;
+            $end = $parsedDay->modify('+1 day');
+        } elseif ($mode === 'month') {
+            $parsedMonth = \DateTimeImmutable::createFromFormat('!Y-m', $monthParam);
+            if ($parsedMonth === false) {
+                $parsedMonth = $now->modify('first day of this month')->setTime(0, 0);
+                $monthParam = $parsedMonth->format('Y-m');
+            }
+            $start = $parsedMonth;
+            $end = $parsedMonth->modify('+1 month');
+        }
+
+        $transactions = $transactionRepository->findByBusinessFiltered(
+            $business,
+            $start,
+            $end,
+            $typeParam === 'all' ? null : $typeParam,
+            $programId > 0 ? $programId : null,
+        );
+
+        $dailyGroups = [];
+        $earnCount = 0;
+        $redeemCount = 0;
+        $stampsAdded = 0;
+
+        foreach ($transactions as $tx) {
+            $created = $tx->getCreatedAt() ?? $now;
+            $dateKey = $created->format('Y-m-d');
+
+            if (!isset($dailyGroups[$dateKey])) {
+                $dailyGroups[$dateKey] = [
+                    'dateKey' => $dateKey,
+                    'dateLabel' => $created->format('d/m/Y'),
+                    'totalMovements' => 0,
+                    'earnCount' => 0,
+                    'stampsAdded' => 0,
+                    'redeemCount' => 0,
+                    'items' => [],
+                ];
+            }
+
+            $dailyGroups[$dateKey]['totalMovements']++;
+            $dailyGroups[$dateKey]['items'][] = $tx;
+
+            if ($tx->getType() === 'redeem') {
+                $redeemCount++;
+                $dailyGroups[$dateKey]['redeemCount']++;
+            } else {
+                $earnCount++;
+                $delta = max(0, $tx->getStampsDelta() ?? 0);
+                $stampsAdded += $delta;
+                $dailyGroups[$dateKey]['earnCount']++;
+                $dailyGroups[$dateKey]['stampsAdded'] += $delta;
+            }
+        }
+
+        $programs = $programRepository->findBy(['business' => $business], ['title' => 'ASC']);
+
+        return $this->render('business/movements.html.twig', [
+            'business' => $business,
+            'programs' => $programs,
+            'transactions' => $transactions,
+            'dailyGroups' => array_values($dailyGroups),
+            'filters' => [
+                'mode' => $mode,
+                'day' => $dayParam,
+                'month' => $monthParam,
+                'type' => $typeParam,
+                'program' => $programId,
+            ],
+            'summary' => [
+                'totalMovements' => count($transactions),
+                'earnCount' => $earnCount,
+                'redeemCount' => $redeemCount,
+                'stampsAdded' => $stampsAdded,
+                'activeDays' => count($dailyGroups),
+            ],
+        ]);
+    }
+
+    /**
+     * Módulo de reactivación de clientes inactivos (`/dashboard/inactivos`).
+     *
+     * - GET: lista las tarjetas con al menos `$days` días (1..365, por defecto 30) sin actividad,
+     *   con enlace directo `wa.me` y vista previa del mensaje personalizado.
+     * - POST: guarda cambios rápidos en el código de país y la plantilla de WhatsApp del negocio.
+     */
+    #[Route('/dashboard/inactivos', name: 'app_business_inactive', methods: ['GET', 'POST'])]
+    public function inactiveCustomers(
+        Request $request,
+        LoyaltyCardRepository $cardRepository,
+        RewardProgramRepository $programRepository,
+        BrandThemeService $brandThemeService,
+        EntityManagerInterface $em,
+    ): Response {
+        /** @var Business $business */
+        $business = $this->getUser();
+
+        $days = $request->query->getInt('days', 30);
+        $days = max(1, min(365, $days));
+        $programId = max(0, $request->query->getInt('program', 0));
+
+        if ($request->isMethod('POST')) {
+            if (!$this->isCsrfTokenValid('whatsapp_template', (string) $request->request->get('_token'))) {
+                $this->addFlash('error', 'Token de seguridad inválido.');
+
+                return $this->redirectToRoute('app_business_inactive', [
+                    'days' => $days,
+                    'program' => $programId,
+                ]);
+            }
+
+            $template = trim((string) $request->request->get('whatsappTemplate'));
+            $business->setWhatsappTemplate($template !== '' ? $template : null);
+
+            $countryCode = preg_replace('/\D+/', '', (string) $request->request->get('whatsappCountryCode', '52')) ?? '52';
+            $business->setWhatsappCountryCode($countryCode !== '' ? substr($countryCode, 0, 6) : '52');
+
+            $em->flush();
+            $this->addFlash('success', 'Mensaje predefinido de WhatsApp actualizado.');
+
+            return $this->redirectToRoute('app_business_inactive', [
+                'days' => $days,
+                'program' => $programId,
+            ]);
+        }
+
+        $inactiveRows = $cardRepository->findInactiveForBusiness(
+            $business,
+            $days,
+            $programId > 0 ? $programId : null,
+        );
+
+        $entries = [];
+        foreach ($inactiveRows as $row) {
+            /** @var LoyaltyCard $card */
+            $card = $row['card'];
+            $whatsapp = $brandThemeService->buildWhatsappPayload($business, $card);
+            $entries[] = [
+                'card' => $card,
+                'lastUsedAt' => $row['lastUsedAt'],
+                'daysInactive' => $row['daysInactive'],
+                'whatsapp' => $whatsapp,
+                'previewMessage' => $brandThemeService->formatWhatsappMessage($business, $card),
+            ];
+        }
+
+        $programs = $programRepository->findBy(['business' => $business], ['title' => 'ASC']);
+
+        return $this->render('business/inactive_customers.html.twig', [
+            'business' => $business,
+            'entries' => $entries,
+            'programs' => $programs,
+            'days' => $days,
+            'programId' => $programId,
+            'effectiveTemplate' => $brandThemeService->resolveEffectiveWhatsappTemplate($business),
+        ]);
+    }
+
+    /**
+     * Registra vía AJAX (fetch `keepalive`) la fecha en que el negocio hizo clic en
+     * "Enviar WhatsApp" para un cliente inactivo, evitando enviarle mensajes duplicados.
+     */
+    #[Route('/dashboard/card/{id}/whatsapp-sent', name: 'app_business_card_whatsapp_sent', methods: ['POST'])]
+    public function markWhatsappSent(
+        LoyaltyCard $card,
+        Request $request,
+        EntityManagerInterface $em,
+    ): JsonResponse {
+        if ($card->getBusiness() !== $this->getUser()) {
+            return $this->json(['ok' => false, 'error' => 'Acceso denegado'], Response::HTTP_FORBIDDEN);
+        }
+
+        if (!$this->isCsrfTokenValid('whatsapp_sent_' . $card->getId(), (string) $request->request->get('_token'))) {
+            return $this->json(['ok' => false, 'error' => 'CSRF inválido'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $now = new \DateTimeImmutable();
+        $card->setLastWhatsappSentAt($now);
+        $em->flush();
+
+        return $this->json([
+            'ok' => true,
+            'sentAt' => $now->format('d/m/Y'),
+        ]);
+    }
+
+    /**
+     * Escáner y verificador de tarjetas de clientes (`/dashboard/escanear`).
+     *
+     * Acepta un código QR completo (`/tarjeta/{cardToken}?r={rewardToken}`), un token hexadecimal
+     * directo, un correo electrónico o un teléfono. Valida que la tarjeta y el cliente pertenezcan
+     * estrictamente al negocio autenticado y calcula el estado resultante (`not_found`,
+     * `reward_ready`, `already_claimed`, `daily_limit` o `can_stamp`).
+     */
+    #[Route('/dashboard/escanear', name: 'app_business_scan', methods: ['GET'])]
+    public function scan(
+        Request $request,
+        LoyaltyCardRepository $cardRepository,
+        StampTransactionRepository $transactionRepository,
+        EntityManagerInterface $em,
+    ): Response {
+        /** @var Business $business */
+        $business = $this->getUser();
+
+        $rawCode = trim((string) $request->query->get('code', ''));
+        $scannedRewardToken = trim((string) $request->query->get('r', ''));
+        $card = null;
+        $scanStatus = null;
+        $stampedToday = false;
+
+        if ($rawCode !== '') {
+            $parsed = $this->extractCardAndRewardFromInput($rawCode);
+            $lookupToken = $parsed['cardToken'];
+            if ($scannedRewardToken === '' && $parsed['rewardToken'] !== '') {
+                $scannedRewardToken = $parsed['rewardToken'];
+            }
+
+            if ($lookupToken !== '') {
+                $candidate = $cardRepository->findOneBy(['cardToken' => $lookupToken]);
+                if (
+                    $candidate
+                    && $candidate->getBusiness() === $business
+                    && $candidate->getCustomer()?->getBusiness() === $business
+                ) {
+                    $card = $candidate;
+                }
+            }
+
+            if (!$card) {
+                $cards = $cardRepository->findBy(['business' => $business], ['id' => 'DESC']);
+                $needle = mb_strtolower($rawCode);
+                foreach ($cards as $c) {
+                    $customer = $c->getCustomer();
+                    if (
+                        $customer
+                        && $customer->getBusiness() === $business
+                        && (
+                            mb_strtolower((string) $customer->getEmail()) === $needle
+                            || trim((string) $customer->getPhone()) === $rawCode
+                        )
+                    ) {
+                        $card = $c;
+                        break;
+                    }
+                }
+            }
+
+            if (!$card) {
+                $scanStatus = [
+                    'type' => 'not_found',
+                    'title' => 'Tarjeta no encontrada',
+                    'message' => 'El código escaneado no corresponde a ninguna tarjeta activa de tu negocio.',
+                ];
+            } else {
+                $program = $card->getProgram();
+                $required = max(1, $program?->getRequiredStamps() ?? 1);
+                $current = $card->getCurrentStamps() ?? 0;
+
+                if ($current >= $required && ($card->getRewardToken() === null || $card->getStatus() !== 'reward_ready')) {
+                    $card->setStatus('reward_ready');
+                    if ($card->getRewardToken() === null) {
+                        $card->setRewardToken(bin2hex(random_bytes(16)));
+                    }
+                    $em->flush();
+                }
+
+                $stampedToday = $program !== null
+                    && $program->isOneStampPerDay()
+                    && $transactionRepository->hasEarnedStampToday($card, new \DateTimeImmutable());
+
+                if ($scannedRewardToken !== '') {
+                    $validReward = $current >= $required
+                        && $card->getStatus() === 'reward_ready'
+                        && $card->getRewardToken() !== null
+                        && hash_equals($card->getRewardToken(), $scannedRewardToken);
+
+                    if ($validReward) {
+                        $scanStatus = [
+                            'type' => 'reward_ready',
+                            'title' => '¡Premio listo para cobrar!',
+                            'message' => 'El cliente completó todos sus sellos. Puedes cobrar su recompensa una sola vez.',
+                        ];
+                    } else {
+                        $scanStatus = [
+                            'type' => 'already_claimed',
+                            'title' => 'Premio ya cobrado o código inválido',
+                            'message' => 'Este código de recompensa ya fue canjeado anteriormente y no se puede volver a cobrar.',
+                        ];
+                    }
+                } elseif ($current >= $required) {
+                    $scanStatus = [
+                        'type' => 'reward_ready',
+                        'title' => 'Tarjeta completa (sellos al máximo)',
+                        'message' => 'El cliente ya tiene todos los sellos necesarios. No se pueden sumar más sellos; canjea el premio.',
+                    ];
+                } elseif ($stampedToday) {
+                    $scanStatus = [
+                        'type' => 'daily_limit',
+                        'title' => 'Límite diario alcanzado (1 sello/día)',
+                        'message' => 'Este programa solo permite 1 sello por día y el cliente ya recibió el suyo hoy.',
+                    ];
+                } else {
+                    $scanStatus = [
+                        'type' => 'can_stamp',
+                        'title' => 'Tarjeta válida',
+                        'message' => sprintf('Actualmente tiene %d de %d sellos. Puedes sumar +1 sello.', $current, $required),
+                    ];
+                }
+            }
+        }
+
+        return $this->render('business/scan.html.twig', [
+            'business' => $business,
+            'rawCode' => $rawCode,
+            'card' => $card,
+            'scannedRewardToken' => $scannedRewardToken,
+            'scanStatus' => $scanStatus,
+            'stampedToday' => $stampedToday,
+        ]);
+    }
+
+    /**
+     * Agrega +1 sello a una tarjeta de lealtad del negocio autenticado.
+     *
+     * Seguridad y consistencia:
+     * - Verifica propiedad de la tarjeta y token CSRF (`card_action_{id}`).
+     * - Ejecuta toda la operación dentro de una transacción con bloqueo pesimista
+     *   (`LockMode::PESSIMISTIC_WRITE`) para impedir condiciones de carrera o doble clic.
+     * - Impide superar la meta (`requiredStamps`) y valida la regla `oneStampPerDay`.
+     * - Si el sello completa la meta, marca `status = 'reward_ready'` y emite un `rewardToken` único.
+     * - Registra la auditoría correspondiente en `StampTransaction` (`type = 'earn'`, `delta = +1`).
+     */
+    #[Route('/dashboard/card/{id}/stamp', name: 'app_business_card_stamp', methods: ['POST'])]
+    public function addStamp(
+        LoyaltyCard $card,
+        Request $request,
+        EntityManagerInterface $em,
+    ): Response {
+        if ($card->getBusiness() !== $this->getUser()) {
+            throw $this->createAccessDeniedException();
+        }
+
+        $redirectUrl = $this->resolveSafeRedirect($request->request->get('redirect_to'));
+
+        if (!$this->isCsrfTokenValid('card_action_' . $card->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'Token de seguridad inválido.');
+
+            return $redirectUrl ? $this->redirect($redirectUrl) : $this->redirectToRoute('app_business_dashboard');
+        }
+
+        $cardId = $card->getId();
+        $result = $em->wrapInTransaction(static function (EntityManagerInterface $txEm) use ($cardId): array {
+            /** @var LoyaltyCard|null $lockedCard */
+            $lockedCard = $txEm->find(LoyaltyCard::class, $cardId, LockMode::PESSIMISTIC_WRITE);
+            if (!$lockedCard) {
+                return ['ok' => false, 'message' => 'Tarjeta no encontrada.'];
+            }
+
+            $required = max(1, $lockedCard->getProgram()?->getRequiredStamps() ?? 1);
+            $current = $lockedCard->getCurrentStamps() ?? 0;
+
+            if ($current >= $required) {
+                if ($lockedCard->getStatus() !== 'reward_ready') {
+                    $lockedCard->setStatus('reward_ready');
+                }
+                if ($lockedCard->getRewardToken() === null) {
+                    $lockedCard->setRewardToken(bin2hex(random_bytes(16)));
+                }
+
+                return [
+                    'ok' => false,
+                    'message' => sprintf(
+                        'La tarjeta ya tiene todos los sellos (%d/%d). Canjea el premio antes de agregar más sellos.',
+                        $current,
+                        $required,
+                    ),
+                ];
+            }
+
+            $now = new \DateTimeImmutable();
+            $program = $lockedCard->getProgram();
+            if ($program !== null && $program->isOneStampPerDay()) {
+                $todayStart = $now->setTime(0, 0, 0);
+                $tomorrowStart = $todayStart->modify('+1 day');
+                $todayEarnCount = (int) $txEm->createQuery(
+                    'SELECT COUNT(s.id) FROM App\Entity\StampTransaction s WHERE s.loyaltyCard = :card AND s.type = :type AND s.createdAt >= :start AND s.createdAt < :end'
+                )
+                    ->setParameter('card', $lockedCard)
+                    ->setParameter('type', 'earn')
+                    ->setParameter('start', $todayStart)
+                    ->setParameter('end', $tomorrowStart)
+                    ->getSingleScalarResult();
+
+                if ($todayEarnCount > 0) {
+                    return [
+                        'ok' => false,
+                        'message' => 'Este programa solo permite 1 sello por día. El cliente ya recibió su sello el día de hoy.',
+                    ];
+                }
+            }
+
+            $newStamps = min($required, $current + 1);
+            $lockedCard->setCurrentStamps($newStamps);
+            $lockedCard->setLastActivityAt($now);
+
+            if ($newStamps >= $required) {
+                $lockedCard->setStatus('reward_ready');
+                if ($lockedCard->getRewardToken() === null) {
+                    $lockedCard->setRewardToken(bin2hex(random_bytes(16)));
+                }
+            } else {
+                $lockedCard->setStatus('active');
+            }
+
+            $transaction = new StampTransaction();
+            $transaction->setLoyaltyCard($lockedCard);
+            $transaction->setStampsDelta(1);
+            $transaction->setType('earn');
+            $transaction->setNote($newStamps >= $required ? 'Sello agregado (meta completada)' : 'Sello agregado desde el panel');
+            $transaction->setCreatedAt($now);
+
+            $txEm->persist($transaction);
+
+            return [
+                'ok' => true,
+                'message' => sprintf(
+                    'Se agregó 1 sello a %s (%d/%d).',
+                    $lockedCard->getCustomer()?->getName() ?? 'la tarjeta',
+                    $newStamps,
+                    $required,
+                ),
+            ];
+        });
+
+        $this->addFlash($result['ok'] ? 'success' : 'error', $result['message']);
+
+        return $redirectUrl ? $this->redirect($redirectUrl) : $this->redirectToRoute('app_business_dashboard');
+    }
+
+    /**
+     * Canjea la recompensa de una tarjeta completa e invalida inmediatamente su código de premio.
+     *
+     * Medidas anti-fraude:
+     * - Bloqueo pesimista (`LockMode::PESSIMISTIC_WRITE`) dentro de transacción SQL.
+     * - Comparación en tiempo constante (`hash_equals`) del `reward_token` enviado contra el activo.
+     * - Al canjear: reinicia `currentStamps = 0`, suma 1 a `redeemedCount`, limpia `rewardToken = null`,
+     *   vuelve `status = 'active'`, actualiza fechas y registra `StampTransaction` (`type = 'redeem'`).
+     *   Cualquier captura o QR viejo con el `rewardToken` anterior quedará rechazado automáticamente.
+     */
+    #[Route('/dashboard/card/{id}/redeem', name: 'app_business_card_redeem', methods: ['POST'])]
+    public function redeemCard(
+        LoyaltyCard $card,
+        Request $request,
+        EntityManagerInterface $em,
+    ): Response {
+        if ($card->getBusiness() !== $this->getUser()) {
+            throw $this->createAccessDeniedException();
+        }
+
+        $redirectUrl = $this->resolveSafeRedirect($request->request->get('redirect_to'));
+
+        if (!$this->isCsrfTokenValid('card_action_' . $card->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'Token de seguridad inválido.');
+
+            return $redirectUrl ? $this->redirect($redirectUrl) : $this->redirectToRoute('app_business_dashboard');
+        }
+
+        $submittedRewardToken = trim((string) $request->request->get('reward_token', ''));
+        $cardId = $card->getId();
+
+        $result = $em->wrapInTransaction(static function (EntityManagerInterface $txEm) use ($cardId, $submittedRewardToken): array {
+            /** @var LoyaltyCard|null $lockedCard */
+            $lockedCard = $txEm->find(LoyaltyCard::class, $cardId, LockMode::PESSIMISTIC_WRITE);
+            if (!$lockedCard) {
+                return ['ok' => false, 'message' => 'Tarjeta no encontrada.'];
+            }
+
+            $required = max(1, $lockedCard->getProgram()?->getRequiredStamps() ?? 1);
+            $current = $lockedCard->getCurrentStamps() ?? 0;
+            $expectedRewardToken = $lockedCard->getRewardToken();
+
+            if ($current < $required || $lockedCard->getStatus() !== 'reward_ready' || $expectedRewardToken === null) {
+                return [
+                    'ok' => false,
+                    'message' => 'Este premio ya fue cobrado o la tarjeta aún no completa los sellos necesarios.',
+                ];
+            }
+
+            if ($submittedRewardToken === '' || !hash_equals($expectedRewardToken, $submittedRewardToken)) {
+                return [
+                    'ok' => false,
+                    'message' => 'Este código de recompensa ya fue utilizado y no se puede volver a cobrar.',
+                ];
+            }
+
+            $now = new \DateTimeImmutable();
+            $lockedCard->setCurrentStamps(0);
+            $lockedCard->setRedeemedCount(($lockedCard->getRedeemedCount() ?? 0) + 1);
+            $lockedCard->setStatus('active');
+            $lockedCard->setRewardToken(null);
+            $lockedCard->setLastRedeemedAt($now);
+            $lockedCard->setLastActivityAt($now);
+
+            $transaction = new StampTransaction();
+            $transaction->setLoyaltyCard($lockedCard);
+            $transaction->setStampsDelta(-$required);
+            $transaction->setType('redeem');
+            $transaction->setNote('Recompensa canjeada');
+            $transaction->setCreatedAt($now);
+
+            $txEm->persist($transaction);
+
+            return [
+                'ok' => true,
+                'message' => sprintf(
+                    'Premio canjeado para %s. El código anterior quedó invalidado y la tarjeta inició un nuevo ciclo.',
+                    $lockedCard->getCustomer()?->getName() ?? 'el cliente',
+                ),
+            ];
+        });
+
+        $this->addFlash($result['ok'] ? 'success' : 'error', $result['message']);
+
+        return $redirectUrl ? $this->redirect($redirectUrl) : $this->redirectToRoute('app_business_dashboard');
+    }
+
+    /**
+     * Extrae `cardToken` y opcionalmente `rewardToken` (`?r=...`) desde una URL escaneada
+     * o desde un token hexadecimal ingresado manualmente.
+     *
+     * @return array{cardToken: string, rewardToken: string}
+     */
+    private function extractCardAndRewardFromInput(string $raw): array
+    {
+        $cardToken = '';
+        $rewardToken = '';
+
+        if (str_contains($raw, '/tarjeta/')) {
+            $parts = parse_url($raw);
+            $path = $parts['path'] ?? '';
+            if (preg_match('#/tarjeta/([a-fA-F0-9]+)#', $path, $matches)) {
+                $cardToken = $matches[1];
+            }
+            if (!empty($parts['query'])) {
+                parse_str($parts['query'], $query);
+                if (isset($query['r']) && is_string($query['r'])) {
+                    $rewardToken = trim($query['r']);
+                }
+            }
+        } elseif (preg_match('/^[a-fA-F0-9]{16,64}$/', $raw)) {
+            $cardToken = $raw;
+        }
+
+        return [
+            'cardToken' => $cardToken,
+            'rewardToken' => $rewardToken,
+        ];
+    }
+
+    /**
+     * Valida que una URL de redirección post-acción sea una ruta interna relativa
+     * (evita vulnerabilidades de Open Redirect rechazando URLs externas o `//...`).
+     */
+    private function resolveSafeRedirect(mixed $target): ?string
+    {
+        if (!is_string($target)) {
+            return null;
+        }
+        $target = trim($target);
+        if ($target === '' || !str_starts_with($target, '/') || str_starts_with($target, '//')) {
+            return null;
+        }
+
+        return $target;
+    }
+
+    /**
+     * Elimina del disco el logotipo anterior del negocio si reside dentro de `/uploads/logos/`.
+     * Utiliza `basename()` para evitar ataques de Path Traversal.
+     */
+    private function deleteLocalLogoIfExists(?string $logoPath): void
+    {
+        if ($logoPath === null || !str_starts_with($logoPath, '/uploads/logos/')) {
+            return;
+        }
+
+        $filename = basename($logoPath);
+        $fullPath = $this->getParameter('kernel.project_dir') . '/public/uploads/logos/' . $filename;
+        if (is_file($fullPath)) {
+            @unlink($fullPath);
+        }
+    }
+}

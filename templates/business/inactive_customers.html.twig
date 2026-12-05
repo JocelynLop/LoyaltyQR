@@ -1,0 +1,187 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Módulo de clientes inactivos y reactivación por WhatsApp (`/dashboard/inactivos`).
+    Secciones:
+    1. Filtros rápidos (7, 15, 30, 60, 90 días), días personalizados (1..365) y programa.
+    2. Editor rápido del código de país y plantilla predefinida con chips insertables.
+    3. Tabla de tarjetas inactivas con vista previa del mensaje, botón `wa.me` y tracking
+       en segundo plano de `lastWhatsappSentAt` (`POST /dashboard/card/{id}/whatsapp-sent`).
+#}
+
+{% block title %}Clientes Inactivos — {{ business.businessName }}{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
+{% endblock %}
+
+{% block body %}
+<div class="dash-page">
+    {% include 'business/_topbar.html.twig' with { activeTab: 'inactive' } %}
+
+    <main class="dash-container">
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="dash-flash dash-flash--{{ label }}" role="status">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endfor %}
+
+        <div class="dash-section-head">
+            <h1 class="dash-section-title lq-font-display">Clientes sin Usar su Tarjeta</h1>
+            <p class="dash-section-sub">Detecta clientes que tienen tiempo sin registrar movimientos y envíales un recordatorio predefinido por WhatsApp.</p>
+        </div>
+
+        <section class="dash-panel">
+            <form method="get" action="{{ path('app_business_inactive') }}" class="inact-filter-form">
+                <div class="inact-pills">
+                    <span class="dash-label" style="margin-right: 6px;">Sin actividad desde hace:</span>
+                    {% for presetDays in [7, 15, 30, 60, 90] %}
+                        <a
+                            href="{{ path('app_business_inactive', {days: presetDays, program: programId}) }}"
+                            class="mov-mode-pill {{ days == presetDays ? 'is-active' : '' }}"
+                        >
+                            {{ presetDays }} días
+                        </a>
+                    {% endfor %}
+                </div>
+
+                <div class="inact-filter-row">
+                    <div class="dash-field">
+                        <label for="inactDays" class="dash-label">Mínimo de días inactivo</label>
+                        <input type="number" id="inactDays" name="days" value="{{ days }}" min="1" max="365" class="dash-input">
+                    </div>
+
+                    <div class="dash-field">
+                        <label for="inactProgram" class="dash-label">Programa</label>
+                        <select id="inactProgram" name="program" class="dash-input">
+                            <option value="0">Todos los programas</option>
+                            {% for prog in programs %}
+                                <option value="{{ prog.id }}" {{ programId == prog.id ? 'selected' : '' }}>{{ prog.title }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mov-filter-btn-wrap">
+                        <button type="submit" class="dash-btn dash-btn--primary">Aplicar filtro</button>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <section class="dash-panel">
+            <div class="dash-section-head--row">
+                <div>
+                    <h2 class="dash-panel-title lq-font-display">Mensaje Predefinido de WhatsApp</h2>
+                    <p class="dash-panel-sub">Personaliza el mensaje automático que se abrirá listo para enviar a cada cliente.</p>
+                </div>
+            </div>
+
+            <form method="post" action="{{ path('app_business_inactive', {days: days, program: programId}) }}" class="inact-tpl-form">
+                <input type="hidden" name="_token" value="{{ csrf_token('whatsapp_template') }}">
+                <div class="dash-form-grid">
+                    <div class="dash-field">
+                        <label for="inactCountryCode" class="dash-label">Código de país (lada)</label>
+                        <input type="text" id="inactCountryCode" name="whatsappCountryCode" value="{{ business.whatsappCountryCode }}" placeholder="52" maxlength="6" class="dash-input">
+                    </div>
+                    <div class="dash-field dash-field--full">
+                        <label for="inactWaTemplate" class="dash-label">Texto del mensaje</label>
+                        <textarea id="inactWaTemplate" name="whatsappTemplate" rows="3" class="dash-input js-wa-template">{{ effectiveTemplate }}</textarea>
+                        <div class="token-chips">
+                            <span class="token-chips-label">Insertar variable:</span>
+                            {% for tok in ['{cliente}', '{negocio}', '{programa}', '{sellos}', '{meta}', '{faltan}', '{premio}'] %}
+                                <button type="button" class="token-chip js-insert-token" data-token="{{ tok }}">{{ tok }}</button>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                <div style="margin-top: 12px;">
+                    <button type="submit" class="dash-btn dash-btn--ghost">Guardar mensaje predefinido</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="dash-section">
+            <div class="dash-section-head">
+                <h2 class="dash-section-title lq-font-display">
+                    Clientes encontrados ({{ entries|length }})
+                </h2>
+                <p class="dash-section-sub">Mostrando tarjetas con {{ days }} o más días sin movimientos.</p>
+            </div>
+
+            {% if entries is empty %}
+                <div class="dash-empty">
+                    <p class="dash-empty-title lq-font-display">¡Excelente! No hay clientes inactivos en este rango</p>
+                    <p class="dash-empty-desc">Todas tus tarjetas han tenido actividad dentro de los últimos {{ days }} días, o prueba con un umbral menor (ej. 7 o 15 días).</p>
+                </div>
+            {% else %}
+                <div class="dash-table-wrap">
+                    <table class="dash-table">
+                        <thead>
+                            <tr>
+                                <th>Cliente</th>
+                                <th>Programa y sellos</th>
+                                <th>Último uso</th>
+                                <th>Vista previa del mensaje</th>
+                                <th>WhatsApp</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for entry in entries %}
+                                {% set card = entry.card %}
+                                {% set customer = card.customer %}
+                                <tr>
+                                    <td>
+                                        <div class="dash-td-strong">{{ customer.name }}</div>
+                                        <div class="dash-td-sub">{{ customer.phone ?: 'Sin teléfono' }} · {{ customer.email }}</div>
+                                    </td>
+                                    <td>
+                                        <div class="dash-td-strong">{{ card.program.title }}</div>
+                                        <div class="dash-td-sub">{{ card.currentStamps }} / {{ card.program.requiredStamps }} sellos</div>
+                                    </td>
+                                    <td>
+                                        <span class="inact-days-badge">{{ entry.daysInactive }} días sin uso</span>
+                                        <div class="dash-td-sub">Último: {{ entry.lastUsedAt|date('d/m/Y') }}</div>
+                                        {% if card.lastWhatsappSentAt %}
+                                            <div class="dash-td-sub inact-sent-note" data-sent-label="{{ card.id }}">
+                                                Enviado: {{ card.lastWhatsappSentAt|date('d/m/Y') }}
+                                            </div>
+                                        {% else %}
+                                            <div class="dash-td-sub inact-sent-note" data-sent-label="{{ card.id }}"></div>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <p class="inact-msg-preview">{{ entry.previewMessage }}</p>
+                                    </td>
+                                    <td>
+                                        {% if entry.whatsapp %}
+                                            <a
+                                                href="{{ entry.whatsapp.url }}"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                class="dash-mini-btn dash-mini-btn--whatsapp js-wa-send-btn"
+                                                data-track-url="{{ path('app_business_card_whatsapp_sent', {id: card.id}) }}"
+                                                data-track-token="{{ csrf_token('whatsapp_sent_' ~ card.id) }}"
+                                                data-card-id="{{ card.id }}"
+                                            >
+                                                Enviar WhatsApp
+                                            </a>
+                                        {% else %}
+                                            <span class="dash-td-sub">Teléfono inválido</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </section>
+    </main>
+</div>
+{% endblock %}
+
+{% block page_javascripts %}
+    <script src="{{ asset('js/dashboard.js') }}"></script>
+{% endblock %}

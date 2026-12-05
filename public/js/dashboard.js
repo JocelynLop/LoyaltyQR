@@ -1,0 +1,458 @@
+/**
+ * Módulo JavaScript unificado para todas las vistas del panel de negocios (`/dashboard/*`).
+ *
+ * Agrupa 7 comportamientos independientes (cada uno se activa solo si existen sus elementos en el DOM):
+ * 1. Copiar enlace público del QR de cada programa al portapapeles.
+ * 2. Sincronización visual de filtros de periodo (Por día / Por mes / Todo) en Movimientos.
+ * 3. Inserción de variables dinámicas (`{cliente}`, `{sellos}`, etc.) en plantillas de WhatsApp.
+ * 4. Registro en segundo plano (`fetch` con `keepalive`) de envíos de WhatsApp a inactivos.
+ * 5. Vista previa interactiva en tiempo real de la tarjeta en Personalización.
+ * 6. Escáner de códigos QR con la cámara del dispositivo usando `BarcodeDetector`.
+ * 7. Actualización en vivo (polling cada 3.5 s con firma SHA-1) de KPIs y tabla de clientes.
+ */
+document.addEventListener('DOMContentLoaded', () => {
+    // 1. Botones "Copiar enlace" en las tarjetas de programas del dashboard.
+    document.querySelectorAll('.js-copy-qr-url').forEach((button) => {
+        button.addEventListener('click', async () => {
+            const url = button.dataset.url || '';
+            if (!url) {
+                return;
+            }
+
+            const originalText = button.textContent.trim();
+
+            try {
+                await navigator.clipboard.writeText(url);
+                button.textContent = '¡Enlace copiado!';
+            } catch {
+                const input = document.createElement('input');
+                input.value = url;
+                document.body.appendChild(input);
+                input.select();
+                document.execCommand('copy');
+                input.remove();
+                button.textContent = '¡Enlace copiado!';
+            }
+
+            setTimeout(() => {
+                button.textContent = originalText;
+            }, 1800);
+        });
+    });
+
+    // 2. Alterna los campos de fecha (día vs mes) según el modo elegido en `/dashboard/movimientos`.
+    const movModeInputs = document.querySelectorAll('.js-mov-mode');
+    if (movModeInputs.length > 0) {
+        const dayField = document.querySelector('.js-mov-day-field');
+        const monthField = document.querySelector('.js-mov-month-field');
+
+        const syncMovMode = () => {
+            const checked = document.querySelector('.js-mov-mode:checked');
+            const mode = checked ? checked.value : 'day';
+            document.querySelectorAll('.mov-mode-pill').forEach((pill) => {
+                const input = pill.querySelector('.js-mov-mode');
+                pill.classList.toggle('is-active', Boolean(input && input.checked));
+            });
+            if (dayField) {
+                dayField.style.display = mode === 'day' ? '' : 'none';
+            }
+            if (monthField) {
+                monthField.style.display = mode === 'month' ? '' : 'none';
+            }
+        };
+
+        movModeInputs.forEach((input) => input.addEventListener('change', syncMovMode));
+    }
+
+    // 3. Inserta la variable clickeada exactamente en la posición del cursor dentro del textarea de WhatsApp.
+    document.querySelectorAll('.js-insert-token').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const token = btn.dataset.token || '';
+            const form = btn.closest('form');
+            const textarea = form ? form.querySelector('.js-wa-template') : document.querySelector('.js-wa-template');
+            if (!textarea || !token) {
+                return;
+            }
+
+            const start = textarea.selectionStart ?? textarea.value.length;
+            const end = textarea.selectionEnd ?? textarea.value.length;
+            textarea.value = textarea.value.slice(0, start) + token + textarea.value.slice(end);
+            textarea.focus();
+            const pos = start + token.length;
+            textarea.setSelectionRange(pos, pos);
+        });
+    });
+
+    // 4. Registra en el backend (`POST /dashboard/card/{id}/whatsapp-sent`) cada clic en "Enviar WhatsApp"
+    // sin interrumpir la apertura de la pestaña externa de `wa.me` (`keepalive: true`).
+    document.querySelectorAll('.js-wa-send-btn').forEach((link) => {
+        link.addEventListener('click', () => {
+            const trackUrl = link.dataset.trackUrl;
+            const token = link.dataset.trackToken;
+            const cardId = link.dataset.cardId;
+            if (!trackUrl || !token) {
+                return;
+            }
+
+            const body = new URLSearchParams();
+            body.set('_token', token);
+
+            fetch(trackUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: body.toString(),
+                keepalive: true,
+            })
+                .then((res) => (res.ok ? res.json() : null))
+                .then((data) => {
+                    if (data && data.ok && cardId) {
+                        const label = document.querySelector(`[data-sent-label="${cardId}"]`);
+                        if (label) {
+                            label.textContent = `Enviado: ${data.sentAt}`;
+                        }
+                    }
+                })
+                .catch(() => {});
+        });
+    });
+
+    // 5. Vista previa en vivo de la tarjeta en `/dashboard/personalizacion`:
+    // refleja al instante colores, presets, nombre, subtítulo, estilo, icono SVG, forma y logo (FileReader).
+    const previewStage = document.getElementById('cardPreviewStage');
+    if (previewStage) {
+        const primaryPicker = document.querySelector('.js-prev-primary');
+        const primaryHex = document.querySelector('.js-prev-primary-hex');
+        const secondaryPicker = document.querySelector('.js-prev-secondary');
+        const secondaryHex = document.querySelector('.js-prev-secondary-hex');
+        const nameInput = document.querySelector('.js-prev-name');
+        const subtitleInput = document.querySelector('.js-prev-subtitle');
+        const logoInput = document.querySelector('.js-prev-logo-input');
+        const removeLogoCheckbox = document.querySelector('input[name="remove_logo"]');
+
+        const previewHero = document.getElementById('previewHero');
+        const previewBizName = document.getElementById('previewBizName');
+        const previewSubtitle = document.getElementById('previewSubtitle');
+        const previewAvatar = document.getElementById('previewAvatar');
+        const previewLogoImg = document.getElementById('previewLogoImg');
+        const previewStampsGrid = document.getElementById('previewStampsGrid');
+
+        const isHex = (val) => /^#[0-9a-fA-F]{6}$/.test(val);
+
+        const applyColors = (primary, secondary) => {
+            if (isHex(primary)) {
+                previewStage.style.setProperty('--lq-brand-color', primary);
+                document.body.style.setProperty('--lq-brand-color', primary);
+            }
+            if (isHex(secondary)) {
+                previewStage.style.setProperty('--lq-brand-secondary', secondary);
+                document.body.style.setProperty('--lq-brand-secondary', secondary);
+            }
+        };
+
+        if (primaryPicker && primaryHex) {
+            primaryPicker.addEventListener('input', () => {
+                primaryHex.value = primaryPicker.value;
+                applyColors(primaryPicker.value, secondaryPicker?.value || '');
+            });
+            primaryHex.addEventListener('input', () => {
+                if (isHex(primaryHex.value)) {
+                    primaryPicker.value = primaryHex.value;
+                    applyColors(primaryHex.value, secondaryPicker?.value || '');
+                }
+            });
+        }
+
+        if (secondaryPicker && secondaryHex) {
+            secondaryPicker.addEventListener('input', () => {
+                secondaryHex.value = secondaryPicker.value;
+                applyColors(primaryPicker?.value || '', secondaryPicker.value);
+            });
+            secondaryHex.addEventListener('input', () => {
+                if (isHex(secondaryHex.value)) {
+                    secondaryPicker.value = secondaryHex.value;
+                    applyColors(primaryPicker?.value || '', secondaryHex.value);
+                }
+            });
+        }
+
+        document.querySelectorAll('.js-color-preset').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const p = btn.dataset.primary || '';
+                const s = btn.dataset.secondary || '';
+                if (primaryPicker && primaryHex && isHex(p)) {
+                    primaryPicker.value = p;
+                    primaryHex.value = p;
+                }
+                if (secondaryPicker && secondaryHex && isHex(s)) {
+                    secondaryPicker.value = s;
+                    secondaryHex.value = s;
+                }
+                applyColors(p, s);
+            });
+        });
+
+        if (nameInput && previewBizName && previewAvatar) {
+            nameInput.addEventListener('input', () => {
+                const val = nameInput.value.trim() || 'Mi Negocio';
+                previewBizName.textContent = val;
+                previewAvatar.textContent = val.slice(0, 2).toUpperCase();
+            });
+        }
+
+        if (subtitleInput && previewSubtitle) {
+            subtitleInput.addEventListener('input', () => {
+                previewSubtitle.textContent = subtitleInput.value.trim() || 'Tarjeta digital';
+            });
+        }
+
+        document.querySelectorAll('.js-prev-card-style').forEach((radio) => {
+            radio.addEventListener('change', () => {
+                if (!previewHero || !radio.checked) {
+                    return;
+                }
+                previewHero.className = `loyalty-hero loyalty-hero--${radio.value}`;
+            });
+        });
+
+        document.querySelectorAll('.js-prev-stamp-icon').forEach((radio) => {
+            radio.addEventListener('change', () => {
+                if (!previewStampsGrid || !radio.checked) {
+                    return;
+                }
+                const svg = radio.dataset.svg || '';
+                previewStampsGrid.querySelectorAll('.stamp-slot.is-filled').forEach((slot) => {
+                    slot.innerHTML = svg;
+                });
+            });
+        });
+
+        document.querySelectorAll('.js-prev-stamp-shape').forEach((radio) => {
+            radio.addEventListener('change', () => {
+                if (!previewStampsGrid || !radio.checked) {
+                    return;
+                }
+                const shape = radio.value;
+                previewStampsGrid.querySelectorAll('.stamp-slot').forEach((slot) => {
+                    slot.classList.remove('stamp-slot--circle', 'stamp-slot--rounded', 'stamp-slot--square', 'stamp-slot--pill');
+                    slot.classList.add(`stamp-slot--${shape}`);
+                });
+            });
+        });
+
+        if (logoInput && previewLogoImg && previewAvatar) {
+            logoInput.addEventListener('change', () => {
+                const file = logoInput.files && logoInput.files[0];
+                if (!file) {
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    previewLogoImg.src = String(e.target?.result || '');
+                    previewLogoImg.classList.remove('is-hidden');
+                    previewAvatar.classList.add('is-hidden');
+                    if (removeLogoCheckbox) {
+                        removeLogoCheckbox.checked = false;
+                    }
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        if (removeLogoCheckbox && previewLogoImg && previewAvatar) {
+            removeLogoCheckbox.addEventListener('change', () => {
+                if (removeLogoCheckbox.checked) {
+                    previewLogoImg.classList.add('is-hidden');
+                    previewAvatar.classList.remove('is-hidden');
+                } else if (previewLogoImg.getAttribute('src')) {
+                    previewLogoImg.classList.remove('is-hidden');
+                    previewAvatar.classList.add('is-hidden');
+                }
+            });
+        }
+    }
+
+    // 6. Escáner QR con cámara integrada en `/dashboard/escanear` usando la API nativa `BarcodeDetector`.
+    // Consulta fotogramas cada 350 ms; al leer un QR, detiene la cámara y envía automáticamente el formulario.
+    const startCameraBtn = document.getElementById('startCameraScanBtn');
+    const stopCameraBtn = document.getElementById('stopCameraScanBtn');
+    const scanVideo = document.getElementById('scanVideo');
+    const scanCodeInput = document.getElementById('scanCodeInput');
+    const scanLookupForm = document.getElementById('scanLookupForm');
+    const cameraHint = document.getElementById('cameraScanHint');
+
+    if (startCameraBtn && stopCameraBtn && scanVideo) {
+        let mediaStream = null;
+        let scanTimer = null;
+
+        const stopStream = () => {
+            if (scanTimer) {
+                clearInterval(scanTimer);
+                scanTimer = null;
+            }
+            if (mediaStream) {
+                mediaStream.getTracks().forEach((track) => track.stop());
+                mediaStream = null;
+            }
+            scanVideo.srcObject = null;
+            scanVideo.classList.add('is-hidden');
+            startCameraBtn.classList.remove('is-hidden');
+            stopCameraBtn.classList.add('is-hidden');
+        };
+
+        startCameraBtn.addEventListener('click', async () => {
+            if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+                if (cameraHint) {
+                    cameraHint.textContent = 'Tu navegador no soporta detección QR integrada. Usa la cámara nativa del teléfono o pega el código arriba.';
+                }
+                return;
+            }
+
+            try {
+                const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+                mediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                });
+                scanVideo.classList.remove('is-hidden');
+                scanVideo.srcObject = mediaStream;
+                await scanVideo.play();
+                startCameraBtn.classList.add('is-hidden');
+                stopCameraBtn.classList.remove('is-hidden');
+
+                scanTimer = setInterval(async () => {
+                    try {
+                        const codes = await detector.detect(scanVideo);
+                        if (codes && codes.length > 0 && codes[0].rawValue) {
+                            const raw = codes[0].rawValue;
+                            stopStream();
+                            if (scanCodeInput && scanLookupForm) {
+                                scanCodeInput.value = raw;
+                                scanLookupForm.submit();
+                            }
+                        }
+                    } catch {
+                        // Ignore frame decode errors while scanning
+                    }
+                }, 350);
+            } catch {
+                stopStream();
+                if (cameraHint) {
+                    cameraHint.textContent = 'No se pudo acceder a la cámara. Verifica permisos o ingresa el código manualmente.';
+                }
+            }
+        });
+
+        stopCameraBtn.addEventListener('click', stopStream);
+        window.addEventListener('pagehide', stopStream);
+    }
+
+    // 7. Auto-actualización en vivo ("En vivo") de la tabla de clientes y KPIs del dashboard.
+    // Consulta `/dashboard/live-data?since=<firma>` cada 3.5 s (solo si la pestaña está visible)
+    // y resalta con `.is-new-row` cualquier tarjeta recién registrada.
+    const liveSection = document.getElementById('dashCardsLiveSection');
+    const liveContainer = document.getElementById('dashCardsLiveContainer');
+    const liveCountEl = document.getElementById('dashCardsCount');
+
+    if (liveSection && liveContainer) {
+        const liveUrl = liveSection.dataset.liveUrl || '';
+        let currentSignature = liveSection.dataset.liveSignature || '';
+        let isFetching = false;
+        let pollTimer = null;
+
+        const collectExistingCardIds = () => {
+            const ids = new Set();
+            liveContainer.querySelectorAll('tr[data-card-id]').forEach((row) => {
+                if (row.dataset.cardId) {
+                    ids.add(row.dataset.cardId);
+                }
+            });
+            return ids;
+        };
+
+        const updateLiveStats = (stats) => {
+            if (!stats || typeof stats !== 'object') {
+                return;
+            }
+            Object.entries(stats).forEach(([key, value]) => {
+                const el = document.querySelector(`[data-live-stat="${key}"]`);
+                if (el) {
+                    el.textContent = String(value);
+                }
+            });
+            if (liveCountEl && typeof stats.cards !== 'undefined') {
+                liveCountEl.textContent = String(stats.cards);
+            }
+        };
+
+        const fetchLiveDashboard = async () => {
+            if (!liveUrl || isFetching || document.hidden) {
+                return;
+            }
+
+            isFetching = true;
+            try {
+                const sep = liveUrl.includes('?') ? '&' : '?';
+                const requestUrl = `${liveUrl}${sep}since=${encodeURIComponent(currentSignature)}`;
+                const response = await fetch(requestUrl, {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    cache: 'no-store',
+                });
+
+                if (!response.ok || response.redirected) {
+                    if (response.status === 401 || response.status === 403 || response.redirected) {
+                        if (pollTimer) {
+                            clearInterval(pollTimer);
+                            pollTimer = null;
+                        }
+                    }
+                    return;
+                }
+
+                const contentType = response.headers.get('content-type') || '';
+                if (!contentType.includes('application/json')) {
+                    return;
+                }
+
+                const data = await response.json();
+                if (!data || !data.ok) {
+                    return;
+                }
+
+                if (data.changed && typeof data.cardsHtml === 'string') {
+                    const previousIds = collectExistingCardIds();
+                    liveContainer.innerHTML = data.cardsHtml;
+                    currentSignature = data.signature || currentSignature;
+                    liveSection.dataset.liveSignature = currentSignature;
+                    updateLiveStats(data.stats);
+
+                    if (previousIds.size > 0) {
+                        liveContainer.querySelectorAll('tr[data-card-id]').forEach((row) => {
+                            if (row.dataset.cardId && !previousIds.has(row.dataset.cardId)) {
+                                row.classList.add('is-new-row');
+                            }
+                        });
+                    }
+                }
+            } catch {
+                // Ignore transient network errors and retry on next interval
+            } finally {
+                isFetching = false;
+            }
+        };
+
+        pollTimer = setInterval(fetchLiveDashboard, 3500);
+
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                fetchLiveDashboard();
+            }
+        });
+
+        window.addEventListener('focus', () => {
+            fetchLiveDashboard();
+        });
+    }
+});

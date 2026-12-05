@@ -18,3 +18,8 @@
 /public/assets/
 /assets/vendor/
 ###< symfony/asset-mapper ###
+
+###> loyalty-qr uploads ###
+/public/uploads/logos/*
+!/public/uploads/logos/.gitkeep
+###< loyalty-qr uploads ###

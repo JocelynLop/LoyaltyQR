@@ -1,0 +1,204 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Historial de movimientos (`/dashboard/movimientos` — `BusinessDashboardController::movements`).
+    Muestra:
+    1. Barra de filtros GET por periodo (`day` / `month` / `all`), tipo (`earn` / `redeem`) y programa.
+    2. Resumen numérico del periodo (movimientos totales, sellos agregados, canjes, días activos).
+    3. Tabla de resumen agrupado por día (con enlace rápido a filtrar esa fecha) y tabla detallada.
+#}
+
+{% block title %}Movimientos — {{ business.businessName }}{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
+{% endblock %}
+
+{% block body %}
+<div class="dash-page">
+    {% include 'business/_topbar.html.twig' with { activeTab: 'movements' } %}
+
+    <main class="dash-container">
+        <div class="dash-section-head">
+            <h1 class="dash-section-title lq-font-display">Historial de Movimientos</h1>
+            <p class="dash-section-sub">Consulta los sellos otorgados y premios canjeados filtrando por día o mes.</p>
+        </div>
+
+        <section class="dash-panel">
+            <form method="get" action="{{ path('app_business_movements') }}" class="mov-filter-form" id="movFilterForm">
+                <div class="mov-mode-tabs" role="group" aria-label="Tipo de periodo">
+                    <label class="mov-mode-pill {{ filters.mode == 'day' ? 'is-active' : '' }}">
+                        <input type="radio" name="mode" value="day" {{ filters.mode == 'day' ? 'checked' : '' }} class="js-mov-mode">
+                        Por día
+                    </label>
+                    <label class="mov-mode-pill {{ filters.mode == 'month' ? 'is-active' : '' }}">
+                        <input type="radio" name="mode" value="month" {{ filters.mode == 'month' ? 'checked' : '' }} class="js-mov-mode">
+                        Por mes
+                    </label>
+                    <label class="mov-mode-pill {{ filters.mode == 'all' ? 'is-active' : '' }}">
+                        <input type="radio" name="mode" value="all" {{ filters.mode == 'all' ? 'checked' : '' }} class="js-mov-mode">
+                        Todo el historial
+                    </label>
+                </div>
+
+                <div class="mov-filter-fields">
+                    <div class="dash-field js-mov-day-field" style="{{ filters.mode == 'day' ? '' : 'display:none;' }}">
+                        <label for="filterDay" class="dash-label">Fecha</label>
+                        <input type="date" id="filterDay" name="day" value="{{ filters.day }}" class="dash-input">
+                    </div>
+
+                    <div class="dash-field js-mov-month-field" style="{{ filters.mode == 'month' ? '' : 'display:none;' }}">
+                        <label for="filterMonth" class="dash-label">Mes</label>
+                        <input type="month" id="filterMonth" name="month" value="{{ filters.month }}" class="dash-input">
+                    </div>
+
+                    <div class="dash-field">
+                        <label for="filterType" class="dash-label">Movimiento</label>
+                        <select id="filterType" name="type" class="dash-input">
+                            <option value="all" {{ filters.type == 'all' ? 'selected' : '' }}>Todos</option>
+                            <option value="earn" {{ filters.type == 'earn' ? 'selected' : '' }}>Sellos agregados</option>
+                            <option value="redeem" {{ filters.type == 'redeem' ? 'selected' : '' }}>Premios canjeados</option>
+                        </select>
+                    </div>
+
+                    <div class="dash-field">
+                        <label for="filterProgram" class="dash-label">Programa</label>
+                        <select id="filterProgram" name="program" class="dash-input">
+                            <option value="0">Todos los programas</option>
+                            {% for prog in programs %}
+                                <option value="{{ prog.id }}" {{ filters.program == prog.id ? 'selected' : '' }}>{{ prog.title }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mov-filter-btn-wrap">
+                        <button type="submit" class="dash-btn dash-btn--primary">Filtrar</button>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <section class="dash-stats dash-stats--4" aria-label="Totales del periodo">
+            <article class="dash-stat-card">
+                <span class="dash-stat-label">Movimientos totales</span>
+                <strong class="dash-stat-value lq-font-display">{{ summary.totalMovements }}</strong>
+            </article>
+            <article class="dash-stat-card">
+                <span class="dash-stat-label">Sellos agregados</span>
+                <strong class="dash-stat-value lq-font-display">+{{ summary.stampsAdded }}</strong>
+            </article>
+            <article class="dash-stat-card">
+                <span class="dash-stat-label">Premios canjeados</span>
+                <strong class="dash-stat-value lq-font-display">{{ summary.redeemCount }}</strong>
+            </article>
+            <article class="dash-stat-card">
+                <span class="dash-stat-label">Días con actividad</span>
+                <strong class="dash-stat-value lq-font-display">{{ summary.activeDays }}</strong>
+            </article>
+        </section>
+
+        {% if dailyGroups is empty %}
+            <div class="dash-empty">
+                <p class="dash-empty-title lq-font-display">No hay movimientos en este periodo</p>
+                <p class="dash-empty-desc">Prueba seleccionando otro día, mes o cambiando los filtros.</p>
+            </div>
+        {% else %}
+            <section class="dash-section">
+                <div class="dash-section-head">
+                    <h2 class="dash-section-title lq-font-display">Resumen por Día</h2>
+                    <p class="dash-section-sub">Desglose diario de actividad. Haz clic en una fecha para filtrarla.</p>
+                </div>
+
+                <div class="dash-table-wrap">
+                    <table class="dash-table">
+                        <thead>
+                            <tr>
+                                <th>Día</th>
+                                <th>Movimientos</th>
+                                <th>Sellos sumados</th>
+                                <th>Premios canjeados</th>
+                                <th>Detalle</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for group in dailyGroups %}
+                                <tr>
+                                    <td class="dash-td-strong">{{ group.dateLabel }}</td>
+                                    <td>{{ group.totalMovements }}</td>
+                                    <td><span class="mov-delta mov-delta--plus">+{{ group.stampsAdded }}</span></td>
+                                    <td>
+                                        {% if group.redeemCount > 0 %}
+                                            <span class="dash-pill dash-pill--ready">{{ group.redeemCount }} canje(s)</span>
+                                        {% else %}
+                                            0
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <a
+                                            href="{{ path('app_business_movements', {mode: 'day', day: group.dateKey, type: filters.type, program: filters.program}) }}"
+                                            class="dash-mini-btn dash-mini-btn--ghost"
+                                        >
+                                            Ver día
+                                        </a>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="dash-section">
+                <div class="dash-section-head">
+                    <h2 class="dash-section-title lq-font-display">Detalle de Movimientos ({{ transactions|length }})</h2>
+                </div>
+
+                <div class="dash-table-wrap">
+                    <table class="dash-table">
+                        <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Cliente</th>
+                                <th>Programa</th>
+                                <th>Tipo</th>
+                                <th>Sellos</th>
+                                <th>Nota</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for tx in transactions %}
+                                {% set card = tx.loyaltyCard %}
+                                <tr>
+                                    <td class="dash-td-strong">{{ tx.createdAt ? tx.createdAt|date('d/m/Y') : '-' }}</td>
+                                    <td>
+                                        <div class="dash-td-strong">{{ card.customer.name }}</div>
+                                        <div class="dash-td-sub">{{ card.customer.phone }}</div>
+                                    </td>
+                                    <td>{{ card.program.title }}</td>
+                                    <td>
+                                        {% if tx.type == 'redeem' %}
+                                            <span class="dash-pill dash-pill--ready">Canje de premio</span>
+                                        {% else %}
+                                            <span class="dash-pill">Sello</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <span class="mov-delta {{ tx.stampsDelta >= 0 ? 'mov-delta--plus' : 'mov-delta--minus' }}">
+                                            {{ tx.stampsDelta > 0 ? '+' ~ tx.stampsDelta : tx.stampsDelta }}
+                                        </span>
+                                    </td>
+                                    <td>{{ tx.note ?: '-' }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        {% endif %}
+    </main>
+</div>
+{% endblock %}
+
+{% block page_javascripts %}
+    <script src="{{ asset('js/dashboard.js') }}"></script>
+{% endblock %}

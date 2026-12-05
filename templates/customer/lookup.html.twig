@@ -1,0 +1,316 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Portal de consulta de tarjetas de cliente (compartido por `/mi-tarjeta` y `/negocio/{id}/cliente`).
+    - Si `authenticated == false`: muestra formulario de acceso (correo/teléfono + contraseña).
+    - Si `authenticated == true` y `scopedBusiness == null` (portal global `/mi-tarjeta`):
+      muestra resumen global (negocios, tarjetas, premios listos) y las tarjetas agrupadas por negocio
+      con el color y logotipo propio de cada comercio.
+    - Si `scopedBusiness != null` (`/negocio/{id}/cliente`): muestra únicamente las tarjetas del cliente
+      pertenecientes a ese establecimiento.
+#}
+
+{% block title %}
+    {{ scopedBusiness ? scopedBusiness.businessName ~ ' — Portal de clientes' : 'Mis negocios y tarjetas — Loyalty QR' }}
+{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261205">
+{% endblock %}
+
+{% block body %}
+<div class="cust-page">
+    <div class="cust-shell cust-shell--wide">
+        <header class="cust-lookup-header">
+            <div class="cust-lookup-brand">
+                {% if scopedBusiness and scopedBusiness.logoPath %}
+                    <img src="{{ scopedBusiness.logoPath }}" alt="{{ scopedBusiness.businessName }}" class="cust-brand-logo">
+                {% elseif scopedBusiness %}
+                    <span class="cust-brand-avatar cust-brand-avatar--dark lq-font-display">
+                        {{ scopedBusiness.businessName|slice(0, 2)|upper }}
+                    </span>
+                {% else %}
+                    <span class="cust-brand-avatar cust-brand-avatar--dark lq-font-display">LQ</span>
+                {% endif %}
+                <div>
+                    <h1 class="cust-lookup-title lq-font-display">
+                        {% if scopedBusiness %}
+                            {{ scopedBusiness.businessName }}
+                        {% elseif authenticated %}
+                            Mis negocios y tarjetas
+                        {% else %}
+                            Iniciar sesión como cliente
+                        {% endif %}
+                    </h1>
+                    <p class="cust-lookup-sub">
+                        {% if scopedBusiness %}
+                            Inicia sesión con tu correo o teléfono y contraseña para consultar tus tarjetas en {{ scopedBusiness.businessName }}.
+                        {% elseif authenticated %}
+                            Consulta los negocios donde estás registrado, el progreso de tus tarjetas y tus códigos QR.
+                        {% else %}
+                            Ingresa tu correo electrónico o teléfono y tu contraseña para ver todos los negocios donde estás registrado y tus tarjetas.
+                        {% endif %}
+                    </p>
+                </div>
+            </div>
+        </header>
+
+        <section class="cust-card">
+            {% if error %}
+                <div class="cust-alert cust-alert--error" role="alert">
+                    {{ error }}
+                </div>
+            {% endif %}
+
+            {% if not authenticated %}
+                <form method="post" class="cust-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('customer_lookup') }}">
+
+                    <div class="cust-lookup-grid">
+                        <div class="cust-field">
+                            <label for="lookupIdentifier" class="cust-label">Correo electrónico o teléfono</label>
+                            <input
+                                type="text"
+                                id="lookupIdentifier"
+                                name="identifier"
+                                value="{{ identifier }}"
+                                autocomplete="username"
+                                placeholder="tu@correo.com o 5512345678"
+                                required
+                                class="cust-input"
+                            >
+                        </div>
+
+                        <div class="cust-field">
+                            <label for="lookupPassword" class="cust-label">Contraseña</label>
+                            <div class="cust-password-wrap">
+                                <input
+                                    type="password"
+                                    id="lookupPassword"
+                                    name="password"
+                                    autocomplete="current-password"
+                                    placeholder="••••••••"
+                                    required
+                                    class="cust-input cust-input--password"
+                                >
+                                <button
+                                    type="button"
+                                    class="cust-toggle-pass js-toggle-password"
+                                    data-target="lookupPassword"
+                                    aria-label="Mostrar u ocultar contraseña"
+                                >
+                                    Ver
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="cust-submit">
+                        {{ scopedBusiness ? 'Ver mis tarjetas' : 'Iniciar sesión y ver mis tarjetas' }}
+                    </button>
+                </form>
+            {% else %}
+                <div class="cust-session-bar">
+                    <div class="cust-session-info">
+                        <span class="cust-session-greeting">Hola, <strong>{{ customer ? customer.name : identifier }}</strong></span>
+                        <span class="cust-session-id">{{ identifier }}</span>
+                    </div>
+                    <a
+                        href="{{ scopedBusiness ? path('app_business_customer_portal', {id: scopedBusiness.id, logout: 1}) : path('app_customer_lookup', {logout: 1}) }}"
+                        class="cust-logout-btn"
+                    >
+                        Cambiar cuenta / Salir
+                    </a>
+                </div>
+
+                {% if not scopedBusiness %}
+                    <div class="cust-summary-grid" aria-label="Resumen de tu cuenta">
+                        <div class="cust-summary-stat">
+                            <span class="cust-summary-label">Negocios registrados</span>
+                            <strong class="cust-summary-val lq-font-display">{{ summary.businesses }}</strong>
+                        </div>
+                        <div class="cust-summary-stat">
+                            <span class="cust-summary-label">Tarjetas activas</span>
+                            <strong class="cust-summary-val lq-font-display">{{ summary.cards }}</strong>
+                        </div>
+                        <div class="cust-summary-stat">
+                            <span class="cust-summary-label">Premios listos</span>
+                            <strong class="cust-summary-val lq-font-display">{{ summary.readyRewards }}</strong>
+                        </div>
+                    </div>
+
+                    {% if businessGroups is empty %}
+                        <div class="cust-empty">
+                            <p class="cust-empty-title lq-font-display">Aún no tienes tarjetas registradas</p>
+                            <p class="cust-empty-desc">
+                                Escanea el código QR de un establecimiento para unirte a su programa de recompensas.
+                            </p>
+                        </div>
+                    {% else %}
+                        <div class="cust-biz-groups">
+                            {% for group in businessGroups %}
+                                {% set grpBiz = group.business %}
+                                <section
+                                    class="cust-biz-group"
+                                    style="--lq-brand-color: {{ grpBiz.primaryColor ?: '#0f172a' }}; --lq-brand-secondary: {{ grpBiz.secondaryColor ?: (grpBiz.primaryColor ?: '#0f172a') }};"
+                                >
+                                    <div class="cust-biz-group-head">
+                                        <div class="cust-biz-group-identity">
+                                            {% if grpBiz.logoPath %}
+                                                <img src="{{ grpBiz.logoPath }}" alt="{{ grpBiz.businessName }}" class="cust-mini-logo">
+                                            {% else %}
+                                                <span class="cust-mini-badge lq-font-display">
+                                                    {{ grpBiz.businessName|slice(0, 2)|upper }}
+                                                </span>
+                                            {% endif %}
+                                            <div>
+                                                <h2 class="cust-biz-group-name lq-font-display">{{ grpBiz.businessName }}</h2>
+                                                <span class="cust-biz-group-meta">
+                                                    {{ group.cards|length }} {{ group.cards|length == 1 ? 'tarjeta' : 'tarjetas' }}
+                                                    {% if grpBiz.contactInfo %}· {{ grpBiz.contactInfo }}{% endif %}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        {% if group.readyCount > 0 %}
+                                            <span class="cust-mini-status is-ready">
+                                                {{ group.readyCount }} {{ group.readyCount == 1 ? 'premio listo' : 'premios listos' }}
+                                            </span>
+                                        {% endif %}
+                                    </div>
+
+                                    {% if group.cards is empty %}
+                                        <p class="cust-biz-group-empty">Registrado en este negocio, sin tarjetas activas todavía.</p>
+                                    {% else %}
+                                        <div class="cust-cards-grid">
+                                            {% for card in group.cards %}
+                                                {% set cardProgram = card.program %}
+                                                {% set required = cardProgram.requiredStamps > 0 ? cardProgram.requiredStamps : 1 %}
+                                                {% set current = card.currentStamps ?? 0 %}
+                                                {% set progress = min(100, ((current / required) * 100)|round) %}
+                                                {% set isReady = current >= required %}
+                                                {% set remaining = max(0, required - current) %}
+                                                <article class="cust-mini-card">
+                                                    <div class="cust-mini-card-head-row">
+                                                        <h3 class="cust-mini-prog lq-font-display">{{ cardProgram.title }}</h3>
+                                                        <span class="cust-mini-status {{ isReady ? 'is-ready' : '' }}">
+                                                            {{ isReady ? '¡Lista para canje!' : 'Activa' }}
+                                                        </span>
+                                                    </div>
+
+                                                    <p class="cust-mini-reward">{{ cardProgram.rewardDescription }}</p>
+
+                                                    <div class="cust-progress-wrap">
+                                                        <div class="cust-progress-meta">
+                                                            <span>{{ current }} / {{ required }} sellos</span>
+                                                            <span>{{ progress }}%</span>
+                                                        </div>
+                                                        <div class="cust-progress-track">
+                                                            <div class="cust-progress-fill" style="width: {{ progress }}%;"></div>
+                                                        </div>
+                                                        <span class="cust-progress-note">
+                                                            {% if isReady %}
+                                                                ¡Meta alcanzada! Muestra tu QR para canjear.
+                                                            {% else %}
+                                                                Te {{ remaining == 1 ? 'falta' : 'faltan' }} {{ remaining }} {{ remaining == 1 ? 'sello' : 'sellos' }} para tu premio.
+                                                            {% endif %}
+                                                        </span>
+                                                    </div>
+
+                                                    <div class="cust-mini-foot">
+                                                        {% if card.redeemedCount > 0 %}
+                                                            <span class="cust-mini-redeemed">{{ card.redeemedCount }} {{ card.redeemedCount == 1 ? 'canje' : 'canjes' }}</span>
+                                                        {% else %}
+                                                            <span></span>
+                                                        {% endif %}
+                                                        <a href="{{ path('app_customer_card', {cardToken: card.cardToken, back: currentPath}) }}" class="cust-mini-link">
+                                                            Abrir tarjeta y QR →
+                                                        </a>
+                                                    </div>
+                                                </article>
+                                            {% endfor %}
+                                        </div>
+                                    {% endif %}
+                                </section>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                {% else %}
+                    {% if cards is empty %}
+                        <div class="cust-empty">
+                            <p class="cust-empty-title lq-font-display">Hola, {{ customer.name }}</p>
+                            <p class="cust-empty-desc">
+                                Aún no tienes tarjetas activas en {{ scopedBusiness.businessName }}. Escanea el código QR de un programa para unirte.
+                            </p>
+                        </div>
+                    {% else %}
+                        <div class="cust-results-head">
+                            <p class="cust-results-title">
+                                Tus tarjetas en {{ scopedBusiness.businessName }} ({{ cards|length }})
+                            </p>
+                        </div>
+
+                        <div class="cust-cards-grid">
+                            {% for card in cards %}
+                                {% set cardBusiness = card.business %}
+                                {% set cardProgram = card.program %}
+                                {% set required = cardProgram.requiredStamps > 0 ? cardProgram.requiredStamps : 1 %}
+                                {% set current = card.currentStamps ?? 0 %}
+                                {% set progress = min(100, ((current / required) * 100)|round) %}
+                                {% set isReady = current >= required %}
+                                <article
+                                    class="cust-mini-card"
+                                    style="--lq-brand-color: {{ cardBusiness.primaryColor ?: '#0f172a' }}; --lq-brand-secondary: {{ cardBusiness.secondaryColor ?: (cardBusiness.primaryColor ?: '#0f172a') }};"
+                                >
+                                    <div class="cust-mini-card-top">
+                                        {% if cardBusiness.logoPath %}
+                                            <img src="{{ cardBusiness.logoPath }}" alt="{{ cardBusiness.businessName }}" class="cust-mini-logo">
+                                        {% else %}
+                                            <span class="cust-mini-badge lq-font-display">
+                                                {{ cardBusiness.businessName|slice(0, 2)|upper }}
+                                            </span>
+                                        {% endif %}
+                                        <div class="cust-mini-meta">
+                                            <span class="cust-mini-biz">{{ cardBusiness.businessName }}</span>
+                                            <h2 class="cust-mini-prog lq-font-display">{{ cardProgram.title }}</h2>
+                                        </div>
+                                        <span class="cust-mini-status {{ isReady ? 'is-ready' : '' }}">
+                                            {{ isReady ? '¡Lista!' : 'Activa' }}
+                                        </span>
+                                    </div>
+
+                                    <p class="cust-mini-reward">{{ cardProgram.rewardDescription }}</p>
+
+                                    <div class="cust-progress-wrap">
+                                        <div class="cust-progress-meta">
+                                            <span>{{ current }} / {{ required }} sellos</span>
+                                            <span>{{ progress }}%</span>
+                                        </div>
+                                        <div class="cust-progress-track">
+                                            <div class="cust-progress-fill" style="width: {{ progress }}%;"></div>
+                                        </div>
+                                    </div>
+
+                                    <a href="{{ path('app_customer_card', {cardToken: card.cardToken, back: currentPath}) }}" class="cust-mini-link">
+                                        Abrir tarjeta personalizada →
+                                    </a>
+                                </article>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                {% endif %}
+            {% endif %}
+
+            <div class="cust-footer-links">
+                <a href="{{ backUrl }}" class="cust-link">← {{ backLabel }}</a>
+                {% if scopedBusiness %}
+                    <a href="{{ path('app_customer_lookup', {back: currentPath}) }}" class="cust-link">Consultar en otro establecimiento</a>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_javascripts %}
+    <script src="{{ asset('js/customer-portal.js') }}"></script>
+{% endblock %}

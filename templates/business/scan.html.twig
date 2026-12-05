@@ -1,0 +1,162 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Escáner de tarjetas de clientes (`/dashboard/escanear` — `BusinessDashboardController::scan`).
+    - Columna izquierda: búsqueda manual (URL QR, token, correo o teléfono) + lector QR por cámara
+      mediante `BarcodeDetector` en `public/js/dashboard.js`.
+    - Columna derecha: resultado verificado con acciones contextuales (+1 Sello, Cobrar/Canjear premio
+      con `reward_token` de un solo uso, o bloqueo por premio ya cobrado / límite 1 sello/día).
+#}
+
+{% block title %}Escanear QR — {{ business.businessName }}{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
+{% endblock %}
+
+{% block body %}
+<div class="dash-page">
+    {% include 'business/_topbar.html.twig' with { activeTab: 'scan' } %}
+
+    <main class="dash-container">
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="dash-flash dash-flash--{{ label }}" role="status">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endfor %}
+
+        <div class="dash-section-head">
+            <h1 class="dash-section-title lq-font-display">Escáner de Tarjetas de Clientes</h1>
+            <p class="dash-section-sub">Escanea el QR del cliente o busca por token, enlace, correo o teléfono para sumar sellos o cobrar premios de forma segura.</p>
+        </div>
+
+        <div class="scan-grid">
+            <section class="dash-panel">
+                <h2 class="dash-panel-title lq-font-display">Buscar o escanear código</h2>
+
+                <form method="get" action="{{ path('app_business_scan') }}" class="scan-search-form" id="scanLookupForm">
+                    <div class="dash-field">
+                        <label for="scanCodeInput" class="dash-label">Enlace QR, código de tarjeta, correo o teléfono</label>
+                        <div class="scan-input-row">
+                            <input
+                                type="text"
+                                id="scanCodeInput"
+                                name="code"
+                                value="{{ rawCode }}"
+                                placeholder="Pega la URL del QR, token o correo del cliente..."
+                                class="dash-input"
+                                autofocus
+                            >
+                            <button type="submit" class="dash-btn dash-btn--primary">Verificar</button>
+                        </div>
+                    </div>
+                </form>
+
+                <div class="scan-camera-box">
+                    <div class="scan-camera-head">
+                        <span class="dash-label">Cámara QR (navegadores compatibles)</span>
+                        <div class="scan-camera-actions">
+                            <button type="button" class="dash-mini-btn dash-mini-btn--primary" id="startCameraScanBtn">
+                                Activar cámara
+                            </button>
+                            <button type="button" class="dash-mini-btn dash-mini-btn--ghost is-hidden" id="stopCameraScanBtn">
+                                Detener
+                            </button>
+                        </div>
+                    </div>
+                    <p class="dash-panel-sub" id="cameraScanHint">
+                        También puedes escanear el código del cliente directamente con la cámara de tu teléfono; abrirá la tarjeta con tus controles de negocio.
+                    </p>
+                    <video id="scanVideo" class="scan-video is-hidden" playsinline autoplay muted></video>
+                </div>
+            </section>
+
+            <section class="dash-panel">
+                <h2 class="dash-panel-title lq-font-display">Resultado de verificación</h2>
+
+                {% if not rawCode %}
+                    <div class="dash-empty">
+                        <p class="dash-empty-title lq-font-display">Esperando escaneo</p>
+                        <p class="dash-empty-desc">Escanea un QR o ingresa los datos del cliente para validar sellos y disponibilidad de premio.</p>
+                    </div>
+                {% elseif scanStatus and scanStatus.type == 'not_found' %}
+                    <div class="scan-banner scan-banner--error">
+                        <strong>{{ scanStatus.title }}</strong>
+                        <p>{{ scanStatus.message }}</p>
+                    </div>
+                {% elseif card %}
+                    {% set required = card.program.requiredStamps > 0 ? card.program.requiredStamps : 1 %}
+                    {% set current = card.currentStamps ?? 0 %}
+                    {% set isReady = current >= required %}
+                    {% set currentScanRedirect = path('app_business_scan', {code: card.cardToken, r: scannedRewardToken ?: (isReady ? card.rewardToken : '')}) %}
+
+                    {% if scanStatus %}
+                        <div class="scan-banner scan-banner--{{ (scanStatus.type == 'already_claimed' or scanStatus.type == 'daily_limit') ? 'error' : (scanStatus.type == 'reward_ready' ? 'ready' : 'info') }}">
+                            <strong>{{ scanStatus.title }}</strong>
+                            <p>{{ scanStatus.message }}</p>
+                        </div>
+                    {% endif %}
+
+                    <div class="scan-result-card">
+                        <div class="scan-result-row">
+                            <span class="dash-stat-label">Cliente</span>
+                            <strong>{{ card.customer.name }} ({{ card.customer.email }})</strong>
+                        </div>
+                        <div class="scan-result-row">
+                            <span class="dash-stat-label">Programa</span>
+                            <strong>{{ card.program.title }} — {{ card.program.rewardDescription }}</strong>
+                        </div>
+                        <div class="scan-result-row">
+                            <span class="dash-stat-label">Progreso actual</span>
+                            <strong class="lq-font-display">{{ current }} / {{ required }} sellos</strong>
+                        </div>
+                        <div class="scan-result-row">
+                            <span class="dash-stat-label">Premios canjeados</span>
+                            <strong>{{ card.redeemedCount }}</strong>
+                        </div>
+                    </div>
+
+                    <div class="scan-result-actions">
+                        {% if scanStatus and scanStatus.type == 'already_claimed' %}
+                            <span class="dash-pill dash-pill--blocked">
+                                Premio ya cobrado — No se puede volver a canjear
+                            </span>
+                        {% elseif isReady %}
+                            <form method="post" action="{{ path('app_business_card_redeem', {id: card.id}) }}" class="dash-inline-form">
+                                <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
+                                <input type="hidden" name="reward_token" value="{{ card.rewardToken }}">
+                                <input type="hidden" name="redirect_to" value="{{ currentScanRedirect }}">
+                                <button type="submit" class="dash-btn dash-btn--success">
+                                    Cobrar / Canjear premio
+                                </button>
+                            </form>
+                        {% elseif stampedToday %}
+                            <span class="dash-pill dash-pill--blocked">
+                                Límite diario alcanzado (1 sello por día)
+                            </span>
+                        {% else %}
+                            <form method="post" action="{{ path('app_business_card_stamp', {id: card.id}) }}" class="dash-inline-form">
+                                <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
+                                <input type="hidden" name="redirect_to" value="{{ path('app_business_scan', {code: card.cardToken}) }}">
+                                <button type="submit" class="dash-btn dash-btn--primary">
+                                    +1 Sello
+                                </button>
+                            </form>
+                        {% endif %}
+
+                        <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" target="_blank" class="dash-btn dash-btn--ghost">
+                            Abrir tarjeta
+                        </a>
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+    </main>
+</div>
+{% endblock %}
+
+{% block page_javascripts %}
+    <script src="{{ asset('js/dashboard.js') }}"></script>
+{% endblock %}

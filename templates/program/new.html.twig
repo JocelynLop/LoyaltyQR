@@ -1,0 +1,107 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Formulario de creación de un nuevo programa de recompensas (`/program/new` — `RewardProgramController::new`).
+    Permite definir título, descripción del premio, cantidad de sellos requeridos (1..50)
+    y la regla de frecuencia diaria (`unlimited` vs `one_per_day`), protegido con CSRF `program_new`.
+#}
+
+{% block title %}Nuevo Programa — Loyalty QR{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/program-new.css') }}">
+{% endblock %}
+
+{% block body %}
+<div class="prog-page">
+    <div class="prog-card">
+        <div class="prog-header">
+            <a href="{{ path('app_business_dashboard') }}" class="prog-back">← Volver al panel</a>
+            <h1 class="prog-title lq-font-display">Nuevo Programa de Recompensa</h1>
+            <p class="prog-subtitle">Configura el nombre, premio, cantidad de sellos y límite diario por visita.</p>
+        </div>
+
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="prog-flash prog-flash--{{ label }}" role="status">{{ message }}</div>
+            {% endfor %}
+        {% endfor %}
+
+        <form method="post" class="prog-form" id="progForm">
+            <input type="hidden" name="_token" value="{{ csrf_token('program_new') }}">
+
+            <div class="prog-field">
+                <label for="progTitle" class="prog-label">Nombre del programa</label>
+                <input
+                    type="text"
+                    id="progTitle"
+                    name="title"
+                    placeholder="Ej. Café Frecuente"
+                    required
+                    class="prog-input"
+                >
+            </div>
+
+            <div class="prog-field">
+                <label for="progReward" class="prog-label">Recompensa al completar</label>
+                <input
+                    type="text"
+                    id="progReward"
+                    name="rewardDescription"
+                    placeholder="Ej. 1 café americano gratis"
+                    required
+                    class="prog-input"
+                >
+            </div>
+
+            <div class="prog-field">
+                <label for="progStamps" class="prog-label">Sellos necesarios</label>
+                <input
+                    type="number"
+                    id="progStamps"
+                    name="requiredStamps"
+                    value="10"
+                    min="1"
+                    max="50"
+                    required
+                    class="prog-input"
+                >
+            </div>
+
+            <div class="prog-field">
+                <span class="prog-label">Frecuencia de sellos permitida</span>
+                <div class="prog-rule-grid">
+                    <label class="prog-rule-option">
+                        <input type="radio" name="stampRule" value="unlimited" checked class="prog-rule-input">
+                        <div class="prog-rule-box">
+                            <strong class="prog-rule-title">Sellos ilimitados por visita</strong>
+                            <p class="prog-rule-desc">El cliente puede acumular más de un sello el mismo día si vuelve a visitar o comprar.</p>
+                        </div>
+                    </label>
+
+                    <label class="prog-rule-option">
+                        <input type="radio" name="stampRule" value="one_per_day" class="prog-rule-input">
+                        <div class="prog-rule-box">
+                            <strong class="prog-rule-title">Solo 1 sello por día</strong>
+                            <p class="prog-rule-desc">Limita a máximo 1 sello al día por cliente aunque visite dos veces el mismo día.</p>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <div class="prog-actions">
+                <a href="{{ path('app_business_dashboard') }}" class="prog-btn prog-btn--cancel">
+                    Cancelar
+                </a>
+                <button type="submit" class="prog-btn prog-btn--save" id="progSubmitBtn">
+                    Guardar programa
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_javascripts %}
+    <script src="{{ asset('js/program-new.js') }}"></script>
+{% endblock %}

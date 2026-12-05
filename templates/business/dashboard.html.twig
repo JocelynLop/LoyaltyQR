@@ -1,0 +1,182 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Panel principal del negocio (`/dashboard` — `BusinessDashboardController::index`).
+    Secciones:
+    1. KPIs del negocio (programas activos, tarjetas emitidas, movimientos hoy, inactivos 30+ días).
+    2. Rejilla de programas de recompensa con su QR SVG, descarga PNG, copia de enlace y toggle de regla 1/día.
+    3. Sección "En vivo" (`#dashCardsLiveSection`) que consulta `/dashboard/live-data` cada 3.5 s
+       usando `dashboardSignature` para detectar cambios automáticamente.
+#}
+
+{% block title %}Panel — {{ business.businessName }}{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
+{% endblock %}
+
+{% block body %}
+<div class="dash-page">
+    {% include 'business/_topbar.html.twig' with { activeTab: 'dashboard' } %}
+
+    <main class="dash-container">
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="dash-flash dash-flash--{{ label }}" role="status">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endfor %}
+
+        <section class="dash-stats dash-stats--4" aria-label="Resumen del negocio">
+            <article class="dash-stat-card">
+                <span class="dash-stat-label">Programas activos</span>
+                <strong class="dash-stat-value lq-font-display" data-live-stat="programs">{{ programs|length }}</strong>
+            </article>
+
+            <article class="dash-stat-card">
+                <span class="dash-stat-label">Tarjetas emitidas</span>
+                <strong class="dash-stat-value lq-font-display" data-live-stat="cards">{{ cards|length }}</strong>
+            </article>
+
+            <a href="{{ path('app_business_movements') }}" class="dash-stat-card dash-stat-card--link">
+                <span class="dash-stat-label">Movimientos hoy</span>
+                <strong class="dash-stat-value lq-font-display" data-live-stat="todayMovements">{{ todayMovementsCount }}</strong>
+                <span class="dash-stat-hint">Ver historial por día / mes →</span>
+            </a>
+
+            <a href="{{ path('app_business_inactive') }}" class="dash-stat-card dash-stat-card--link">
+                <span class="dash-stat-label">Sin usar (30+ días)</span>
+                <strong class="dash-stat-value lq-font-display" data-live-stat="inactive">{{ inactiveCount }}</strong>
+                <span class="dash-stat-hint">Enviar WhatsApp →</span>
+            </a>
+        </section>
+
+        <section class="dash-section">
+            <div class="dash-section-head dash-section-head--row">
+                <div>
+                    <h1 class="dash-section-title lq-font-display">Programas de Recompensa</h1>
+                    <p class="dash-section-sub">Reglas de sellos y beneficios para tus clientes.</p>
+                </div>
+                <a href="{{ path('app_business_customization') }}" class="dash-btn dash-btn--ghost">
+                    Personalizar diseño e iconos
+                </a>
+            </div>
+
+            {% if programs is empty %}
+                <div class="dash-empty">
+                    <p class="dash-empty-title lq-font-display">Aún no tienes programas creados</p>
+                    <p class="dash-empty-desc">Crea tu primer programa para definir cuántos sellos se requieren para ganar.</p>
+                    <a href="{{ path('app_program_new') }}" class="dash-btn dash-btn--primary">
+                        + Crear primer programa
+                    </a>
+                </div>
+            {% else %}
+                <div class="dash-programs-grid">
+                    {% for program in programs %}
+                        {% set qr = programQrs[program.id] ?? null %}
+                        <article class="dash-program-card">
+                            <div>
+                                <div class="dash-program-top">
+                                    <h2 class="dash-program-title lq-font-display">{{ program.title }}</h2>
+                                    <span class="dash-badge dash-badge--active">Activo</span>
+                                </div>
+                                <p class="dash-program-desc">{{ program.rewardDescription }}</p>
+                            </div>
+
+                            {% if qr %}
+                                <div class="dash-qr-box">
+                                    <div class="dash-qr-frame">
+                                        <img
+                                            src="{{ qr.svgDataUri }}"
+                                            alt="Código QR del programa {{ program.title }}"
+                                            class="dash-qr-img"
+                                        >
+                                    </div>
+                                    <div class="dash-qr-info">
+                                        <span class="dash-qr-label">QR para clientes</span>
+                                        <p class="dash-qr-hint">Al escanearlo se registran o consultan su tarjeta personalizada.</p>
+                                        <div class="dash-qr-actions">
+                                            <a
+                                                href="{{ path('app_program_qr_download', {id: program.id}) }}"
+                                                class="dash-mini-btn dash-mini-btn--primary"
+                                            >
+                                                Descargar PNG
+                                            </a>
+                                            <button
+                                                type="button"
+                                                class="dash-mini-btn dash-mini-btn--ghost js-copy-qr-url"
+                                                data-url="{{ qr.url }}"
+                                            >
+                                                Copiar enlace
+                                            </button>
+                                            <a
+                                                href="{{ path('app_program_public', {token: program.qrToken}) }}"
+                                                target="_blank"
+                                                class="dash-mini-btn dash-mini-btn--ghost"
+                                            >
+                                                Abrir vista
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endif %}
+
+                            <div class="dash-program-foot">
+                                <div>
+                                    <span class="dash-program-meta-label">
+                                        {{ program.oneStampPerDay ? 'Máx. 1 sello/día' : 'Sellos ilimitados/día' }}
+                                    </span>
+                                    <form method="post" action="{{ path('app_program_toggle_stamp_rule', {id: program.id}) }}" class="dash-inline-form">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('program_rule_' ~ program.id) }}">
+                                        <button type="submit" class="dash-mini-btn dash-mini-btn--ghost">
+                                            Cambiar regla
+                                        </button>
+                                    </form>
+                                </div>
+                                <span class="dash-pill">Meta: {{ program.requiredStamps }} sellos</span>
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </section>
+
+        <section
+            class="dash-section"
+            id="dashCardsLiveSection"
+            data-live-url="{{ path('app_business_dashboard_live') }}"
+            data-live-signature="{{ dashboardSignature }}"
+        >
+            <div class="dash-section-head dash-section-head--row">
+                <div>
+                    <div class="dash-section-title-row">
+                        <h2 class="dash-section-title lq-font-display">
+                            Tarjetas de Clientes (<span id="dashCardsCount">{{ cards|length }}</span>)
+                        </h2>
+                        <span class="dash-live-badge" title="Se actualiza automáticamente cuando se registra un cliente o cambia una tarjeta">
+                            <span class="dash-live-dot" aria-hidden="true"></span>
+                            En vivo
+                        </span>
+                    </div>
+                    <p class="dash-section-sub">Seguimiento automático de nuevos clientes, sellos acumulados y estado de cada tarjeta.</p>
+                </div>
+                <a href="{{ path('app_business_scan') }}" class="dash-btn dash-btn--primary">
+                    Escanear código de cliente
+                </a>
+            </div>
+
+            <div id="dashCardsLiveContainer">
+                {% include 'business/_cards_table.html.twig' with {
+                    cards: cards,
+                    stampedTodayMap: stampedTodayMap
+                } %}
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}
+
+{% block page_javascripts %}
+    <script src="{{ asset('js/dashboard.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,54 @@
+{#
+    Parcial reutilizable de cabecera y navegación del panel de negocios.
+    Variables requeridas: `business` (entidad autenticada) y `activeTab`
+    (`dashboard` | `scan` | `movements` | `inactive` | `customization`).
+#}
+<header class="dash-topbar">
+    <div class="dash-topbar-inner">
+        <div class="dash-business-meta">
+            {% if business.logoPath %}
+                <img src="{{ business.logoPath }}" alt="{{ business.businessName }}" class="dash-avatar-img">
+            {% else %}
+                <span class="dash-avatar lq-font-display">
+                    {{ business.businessName|slice(0, 2)|upper }}
+                </span>
+            {% endif %}
+            <div class="dash-business-text">
+                <p class="dash-business-name lq-font-display">{{ business.businessName }}</p>
+                <p class="dash-business-email">{{ business.email }}</p>
+            </div>
+        </div>
+
+        <div class="dash-actions">
+            <a href="{{ path('app_business_customer_portal', {id: business.id}) }}" target="_blank" class="dash-btn dash-btn--ghost">
+                Portal clientes
+            </a>
+            <a href="{{ path('app_program_new') }}" class="dash-btn dash-btn--primary">
+                + Nuevo Programa
+            </a>
+            <a href="{{ path('app_logout') }}" class="dash-btn dash-btn--ghost">
+                Salir
+            </a>
+        </div>
+    </div>
+
+    <nav class="dash-nav-wrap" aria-label="Secciones del panel">
+        <div class="dash-nav">
+            <a href="{{ path('app_business_dashboard') }}" class="dash-nav-link {{ activeTab == 'dashboard' ? 'is-active' : '' }}">
+                Resumen
+            </a>
+            <a href="{{ path('app_business_scan') }}" class="dash-nav-link {{ activeTab == 'scan' ? 'is-active' : '' }}">
+                Escanear QR
+            </a>
+            <a href="{{ path('app_business_movements') }}" class="dash-nav-link {{ activeTab == 'movements' ? 'is-active' : '' }}">
+                Movimientos
+            </a>
+            <a href="{{ path('app_business_inactive') }}" class="dash-nav-link {{ activeTab == 'inactive' ? 'is-active' : '' }}">
+                Inactivos / WhatsApp
+            </a>
+            <a href="{{ path('app_business_customization') }}" class="dash-nav-link {{ activeTab == 'customization' ? 'is-active' : '' }}">
+                Personalización
+            </a>
+        </div>
+    </nav>
+</header>

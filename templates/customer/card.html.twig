@@ -1,0 +1,235 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Tarjeta digital individual del cliente (`/tarjeta/{cardToken}` — `CustomerPortalController::showCard`).
+    Características principales:
+    - Si quien la abre está autenticado como dueño del negocio (`isBusinessOwner`), despliega arriba
+      la barra "Modo negocio (escaneo)" para sumar +1 sello o cobrar el premio directo desde la cámara.
+    - Renderiza la tarjeta hero y cuadrícula de sellos respetando `cardStyle`, `stampIcon` y `stampShape`.
+    - Muestra el QR único de la tarjeta (incrusta `?r={rewardToken}` solo cuando la meta está completa)
+      y avisa si un código de premio viejo ya fue cobrado (`rewardCodeStatus == 'already_claimed'`).
+    - Lista los últimos 10 movimientos y ofrece enlaces de navegación segura (`backUrl`, portal del negocio y global).
+#}
+
+{% block title %}{{ business.businessName }} — Mi Tarjeta{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261205">
+{% endblock %}
+
+{% block body %}
+{% set required = program.requiredStamps > 0 ? program.requiredStamps : 1 %}
+{% set current = card.currentStamps ?? 0 %}
+{% set capped = min(current, required) %}
+{% set progress = min(100, ((current / required) * 100)|round) %}
+{% set remaining = max(0, required - current) %}
+{% set readyToRedeem = current >= required %}
+{% set cardStyle = business.cardStyle ?: 'gradient' %}
+{% set stampIcon = business.stampIcon ?: 'check' %}
+{% set stampShape = business.stampShape ?: 'circle' %}
+
+<div class="cust-page">
+    <div class="cust-shell">
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="cust-alert cust-alert--{{ label == 'error' ? 'error' : 'success' }}" role="status">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endfor %}
+
+        {% if rewardCodeStatus == 'already_claimed' %}
+            <div class="cust-alert cust-alert--error" role="alert">
+                <strong>Premio ya cobrado o código expirado:</strong>
+                Esta recompensa ya fue entregada anteriormente y no se puede volver a cobrar con este código.
+            </div>
+        {% endif %}
+
+        {% if isBusinessOwner %}
+            <section class="biz-scan-bar" aria-label="Control rápido de negocio">
+                <div class="biz-scan-bar-info">
+                    <span class="biz-scan-bar-eyebrow">Modo negocio (escaneo)</span>
+                    <strong class="biz-scan-bar-title">
+                        {% if rewardCodeStatus == 'already_claimed' %}
+                            Código de premio ya utilizado
+                        {% elseif readyToRedeem %}
+                            Tarjeta completa — Lista para cobrar premio
+                        {% elseif stampedToday %}
+                            Ya recibió su sello de hoy (máx. 1/día)
+                        {% else %}
+                            {{ current }} de {{ required }} sellos acumulados
+                        {% endif %}
+                    </strong>
+                </div>
+                <div class="biz-scan-bar-actions">
+                    {% if rewardCodeStatus == 'already_claimed' %}
+                        <span class="biz-scan-locked">Bloqueado (ya canjeado)</span>
+                    {% elseif readyToRedeem %}
+                        <form method="post" action="{{ path('app_business_card_redeem', {id: card.id}) }}" class="biz-scan-inline-form">
+                            <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
+                            <input type="hidden" name="reward_token" value="{{ card.rewardToken }}">
+                            <input type="hidden" name="redirect_to" value="{{ path('app_customer_card', {cardToken: card.cardToken, r: scannedRewardToken ?: card.rewardToken}) }}">
+                            <button type="submit" class="biz-scan-btn biz-scan-btn--redeem">
+                                Cobrar premio
+                            </button>
+                        </form>
+                    {% elseif stampedToday %}
+                        <span class="biz-scan-locked">Límite diario (1 sello/día)</span>
+                    {% else %}
+                        <form method="post" action="{{ path('app_business_card_stamp', {id: card.id}) }}" class="biz-scan-inline-form">
+                            <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
+                            <input type="hidden" name="redirect_to" value="{{ path('app_customer_card', {cardToken: card.cardToken}) }}">
+                            <button type="submit" class="biz-scan-btn biz-scan-btn--stamp">
+                                +1 Sello
+                            </button>
+                        </form>
+                    {% endif %}
+                    <a href="{{ path('app_business_dashboard') }}" class="biz-scan-btn biz-scan-btn--ghost">
+                        Ir al panel
+                    </a>
+                </div>
+            </section>
+        {% endif %}
+
+        <article class="loyalty-hero loyalty-hero--{{ cardStyle }}">
+            <div class="loyalty-hero-top">
+                <div class="loyalty-hero-brand">
+                    {% if business.logoPath %}
+                        <img src="{{ business.logoPath }}" alt="{{ business.businessName }}" class="loyalty-hero-logo">
+                    {% else %}
+                        <span class="loyalty-hero-avatar lq-font-display">
+                            {{ business.businessName|slice(0, 2)|upper }}
+                        </span>
+                    {% endif %}
+                    <div>
+                        <span class="loyalty-hero-eyebrow">{{ business.cardSubtitle ?: 'Tarjeta digital' }}</span>
+                        <h1 class="loyalty-hero-biz lq-font-display">{{ business.businessName }}</h1>
+                    </div>
+                </div>
+
+                {% if card.redeemedCount > 0 %}
+                    <span class="loyalty-redeem-badge">
+                        {{ card.redeemedCount }} {{ card.redeemedCount == 1 ? 'canje' : 'canjes' }}
+                    </span>
+                {% endif %}
+            </div>
+
+            <div class="loyalty-hero-program">
+                <h2 class="loyalty-hero-title lq-font-display">{{ program.title }}</h2>
+                <p class="loyalty-hero-reward">Premio: {{ program.rewardDescription }}</p>
+            </div>
+
+            <div class="loyalty-hero-holder">
+                <div>
+                    <span class="loyalty-holder-label">Titular</span>
+                    <strong class="loyalty-holder-name">{{ customer.name }}</strong>
+                </div>
+                <div class="loyalty-holder-right">
+                    <span class="loyalty-holder-label">Sellos</span>
+                    <strong class="loyalty-holder-count lq-font-display">{{ current }} / {{ required }}</strong>
+                </div>
+            </div>
+        </article>
+
+        <section class="cust-card">
+            <div class="stamps-header">
+                <div>
+                    <h3 class="stamps-title lq-font-display">Tu progreso de sellos</h3>
+                    <p class="stamps-subtitle">
+                        {% if readyToRedeem %}
+                            ¡Meta alcanzada! Presenta tu código para cobrar tu recompensa (válido 1 sola vez).
+                        {% else %}
+                            Te {{ remaining == 1 ? 'falta' : 'faltan' }} <strong>{{ remaining }}</strong> {{ remaining == 1 ? 'sello' : 'sellos' }} para tu premio.
+                        {% endif %}
+                    </p>
+                </div>
+                <span class="stamps-status {{ readyToRedeem ? 'is-ready' : '' }}">
+                    {{ readyToRedeem ? '¡Lista para canje!' : 'Activa' }}
+                </span>
+            </div>
+
+            <div class="cust-progress-track cust-progress-track--lg" aria-label="Progreso de sellos">
+                <div class="cust-progress-fill" style="width: {{ progress }}%;"></div>
+            </div>
+
+            <div class="stamps-grid stamps-grid--shape-{{ stampShape }}" aria-label="Cuadrícula de sellos">
+                {% for i in 1..required %}
+                    {% set filled = i <= capped %}
+                    <div class="stamp-slot stamp-slot--{{ stampShape }} {{ filled ? 'is-filled' : '' }}" title="Sello {{ i }}">
+                        {% if filled %}
+                            {{ lq_stamp_icon_svg(stampIcon, 'stamp-check') }}
+                        {% else %}
+                            <span>{{ i }}</span>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            <div class="card-qr-panel">
+                <div class="card-qr-frame">
+                    <img src="{{ cardQrSvg }}" alt="Código QR de tu tarjeta" class="card-qr-img">
+                </div>
+                <div class="card-qr-text">
+                    <h4 class="card-qr-title lq-font-display">
+                        {{ readyToRedeem ? 'QR único de recompensa' : 'Tu código de tarjeta' }}
+                    </h4>
+                    <p class="card-qr-desc">
+                        {% if readyToRedeem %}
+                            Muestra este QR en <strong>{{ business.businessName }}</strong> para cobrar tu premio. Una vez escaneado y canjeado, este código quedará invalidado.
+                        {% else %}
+                            Muestra esta pantalla en <strong>{{ business.businessName }}</strong> cuando realices tu visita para sumar sellos.
+                        {% endif %}
+                    </p>
+                    <div class="card-token-actions">
+                        <span class="card-token-pill">{{ customer.email }}</span>
+                        <button
+                            type="button"
+                            class="card-copy-btn js-copy-card-link"
+                            data-url="{{ cardDirectUrl }}"
+                        >
+                            Copiar enlace de mi tarjeta
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {% if transactions is not empty %}
+                <div class="card-history">
+                    <h4 class="card-history-title lq-font-display">Movimientos recientes</h4>
+                    <ul class="card-history-list">
+                        {% for tx in transactions %}
+                            <li class="card-history-item">
+                                <div>
+                                    <span class="card-history-note">{{ tx.note ?: (tx.type == 'redeem' ? 'Recompensa canjeada' : 'Sello agregado') }}</span>
+                                    <span class="card-history-date">{{ tx.createdAt ? tx.createdAt|date('d/m/Y') : '' }}</span>
+                                </div>
+                                <strong class="card-history-delta {{ tx.stampsDelta < 0 ? 'is-negative' : 'is-positive' }}">
+                                    {{ tx.stampsDelta > 0 ? '+' ~ tx.stampsDelta : tx.stampsDelta }}
+                                </strong>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+
+            <div class="cust-footer-links">
+                <a href="{{ backUrl }}" class="cust-link">
+                    ← {{ backLabel }}
+                </a>
+                <div class="cust-footer-links-right">
+                    <a href="{{ path('app_business_customer_portal', {id: business.id, back: currentPath}) }}" class="cust-link">
+                        Mis tarjetas en {{ business.businessName }}
+                    </a>
+                    <a href="{{ path('app_customer_lookup', {back: currentPath}) }}" class="cust-link">
+                        Consultar en otro establecimiento
+                    </a>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_javascripts %}
+    <script src="{{ asset('js/customer-portal.js') }}"></script>
+{% endblock %}

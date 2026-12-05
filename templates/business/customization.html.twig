@@ -1,0 +1,305 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Personalización visual y de marca (`/dashboard/personalizacion` — `BusinessDashboardController::customization`).
+    Layout de 2 columnas:
+    - Izquierda: formulario multipart con 5 bloques (identidad/logo, colores y presets,
+      estilo de tarjeta, icono SVG + forma de sellos, y plantilla de WhatsApp).
+    - Derecha (`#cardPreviewStage`): vista previa fija en tiempo real sincronizada por `public/js/dashboard.js`.
+    Usa la función Twig `lq_stamp_icon_svg()` registrada en `BrandExtension`.
+#}
+
+{% block title %}Personalización — {{ business.businessName }}{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261205">
+{% endblock %}
+
+{% block body %}
+{% set currentPrimary = business.primaryColor ?: '#1e3a8a' %}
+{% set currentSecondary = business.secondaryColor ?: currentPrimary %}
+{% set currentCardStyle = business.cardStyle ?: 'gradient' %}
+{% set currentStampIcon = business.stampIcon ?: 'check' %}
+{% set currentStampShape = business.stampShape ?: 'circle' %}
+
+<div class="dash-page">
+    {% include 'business/_topbar.html.twig' with { activeTab: 'customization' } %}
+
+    <main class="dash-container">
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="dash-flash dash-flash--{{ label }}" role="status">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endfor %}
+
+        <div class="dash-section-head">
+            <h1 class="dash-section-title lq-font-display">Personalización de tu Producto</h1>
+            <p class="dash-section-sub">Configura colores, diseños de tarjeta, iconos de sellos, logotipo y mensaje de WhatsApp.</p>
+        </div>
+
+        <div class="custom-layout">
+            <form method="post" enctype="multipart/form-data" class="custom-form-col" id="customForm">
+                <input type="hidden" name="_token" value="{{ csrf_token('business_customization') }}">
+
+                <section class="dash-panel">
+                    <h2 class="dash-panel-title lq-font-display">1. Identidad y Logotipo</h2>
+                    <div class="dash-form-grid">
+                        <div class="dash-field">
+                            <label for="bizName" class="dash-label">Nombre del negocio</label>
+                            <input type="text" id="bizName" name="businessName" value="{{ business.businessName }}" required class="dash-input js-prev-name">
+                        </div>
+
+                        <div class="dash-field">
+                            <label for="cardSubtitle" class="dash-label">Etiqueta en tarjeta (opcional)</label>
+                            <input type="text" id="cardSubtitle" name="cardSubtitle" value="{{ business.cardSubtitle }}" placeholder="Ej. Tarjeta VIP · Club Café" class="dash-input js-prev-subtitle">
+                        </div>
+
+                        <div class="dash-field dash-field--full">
+                            <label for="bizDesc" class="dash-label">Descripción breve</label>
+                            <textarea id="bizDesc" name="description" rows="2" placeholder="Cuéntale a tus clientes sobre tu programa de lealtad..." class="dash-input">{{ business.description }}</textarea>
+                        </div>
+
+                        <div class="dash-field">
+                            <label for="bizContact" class="dash-label">Contacto / Dirección</label>
+                            <input type="text" id="bizContact" name="contactInfo" value="{{ business.contactInfo }}" placeholder="Ej. Av. Reforma 120 · @tunegocio" class="dash-input">
+                        </div>
+
+                        <div class="dash-field">
+                            <label for="logoFile" class="dash-label">Logotipo (PNG, JPG o WEBP, máx. 2 MB)</label>
+                            <input type="file" id="logoFile" name="logoFile" accept="image/png,image/jpeg,image/webp" class="dash-input dash-input--file js-prev-logo-input">
+                            {% if business.logoPath %}
+                                <label class="dash-check-inline">
+                                    <input type="checkbox" name="remove_logo" value="1">
+                                    <span>Quitar logotipo actual</span>
+                                </label>
+                            {% endif %}
+                        </div>
+                    </div>
+                </section>
+
+                <section class="dash-panel">
+                    <h2 class="dash-panel-title lq-font-display">2. Colores de Marca</h2>
+                    <p class="dash-panel-sub">Elige una paleta rápida o define tus colores exactos.</p>
+
+                    <div class="preset-grid">
+                        {% for preset in colorPresets %}
+                            <button
+                                type="button"
+                                class="preset-chip js-color-preset"
+                                data-primary="{{ preset.primary }}"
+                                data-secondary="{{ preset.secondary }}"
+                            >
+                                <span class="preset-dots">
+                                    <span style="background: {{ preset.primary }};"></span>
+                                    <span style="background: {{ preset.secondary }};"></span>
+                                </span>
+                                <span>{{ preset.label }}</span>
+                            </button>
+                        {% endfor %}
+                    </div>
+
+                    <div class="dash-form-grid" style="margin-top: 14px;">
+                        <div class="dash-field">
+                            <label for="primaryColor" class="dash-label">Color principal</label>
+                            <div class="color-picker-row">
+                                <input type="color" id="primaryColor" name="primaryColor" value="{{ currentPrimary }}" class="color-swatch-input js-prev-primary">
+                                <input type="text" value="{{ currentPrimary }}" class="dash-input dash-input--mono js-prev-primary-hex" maxlength="7" aria-label="Código hexadecimal color principal">
+                            </div>
+                        </div>
+
+                        <div class="dash-field">
+                            <label for="secondaryColor" class="dash-label">Color secundario / acento</label>
+                            <div class="color-picker-row">
+                                <input type="color" id="secondaryColor" name="secondaryColor" value="{{ currentSecondary }}" class="color-swatch-input js-prev-secondary">
+                                <input type="text" value="{{ currentSecondary }}" class="dash-input dash-input--mono js-prev-secondary-hex" maxlength="7" aria-label="Código hexadecimal color secundario">
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="dash-panel">
+                    <h2 class="dash-panel-title lq-font-display">3. Diseño de la Tarjeta</h2>
+                    <div class="style-options-grid">
+                        {% for key, style in cardStyles %}
+                            <label class="option-card">
+                                <input
+                                    type="radio"
+                                    name="cardStyle"
+                                    value="{{ key }}"
+                                    {{ currentCardStyle == key ? 'checked' : '' }}
+                                    class="option-card-input js-prev-card-style"
+                                >
+                                <div class="option-card-body">
+                                    <span class="option-card-preview option-card-preview--{{ key }}"></span>
+                                    <div>
+                                        <strong class="option-card-title">{{ style.label }}</strong>
+                                        <p class="option-card-desc">{{ style.description }}</p>
+                                    </div>
+                                </div>
+                            </label>
+                        {% endfor %}
+                    </div>
+                </section>
+
+                <section class="dash-panel">
+                    <h2 class="dash-panel-title lq-font-display">4. Iconos y Forma de los Sellos</h2>
+                    <div class="dash-field">
+                        <span class="dash-label">Icono del sello completado</span>
+                        <div class="icon-picker-grid">
+                            {% for key, icon in stampIcons %}
+                                <label class="icon-option" title="{{ icon.label }}">
+                                    <input
+                                        type="radio"
+                                        name="stampIcon"
+                                        value="{{ key }}"
+                                        {{ currentStampIcon == key ? 'checked' : '' }}
+                                        class="icon-option-input js-prev-stamp-icon"
+                                        data-svg='{{ lq_stamp_icon_svg(key, "stamp-check")|e("html_attr") }}'
+                                    >
+                                    <span class="icon-option-box">
+                                        {{ lq_stamp_icon_svg(key, 'icon-option-svg') }}
+                                        <span class="icon-option-label">{{ icon.label }}</span>
+                                    </span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="dash-field" style="margin-top: 14px;">
+                        <span class="dash-label">Forma de las casillas</span>
+                        <div class="shape-picker-row">
+                            {% for key, label in stampShapes %}
+                                <label class="shape-option">
+                                    <input
+                                        type="radio"
+                                        name="stampShape"
+                                        value="{{ key }}"
+                                        {{ currentStampShape == key ? 'checked' : '' }}
+                                        class="shape-option-input js-prev-stamp-shape"
+                                    >
+                                    <span class="shape-option-pill">
+                                        <span class="shape-mini shape-mini--{{ key }}"></span>
+                                        {{ label }}
+                                    </span>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </section>
+
+                <section class="dash-panel">
+                    <h2 class="dash-panel-title lq-font-display">5. Mensaje Predefinido de WhatsApp</h2>
+                    <p class="dash-panel-sub">Se usará al contactar clientes inactivos desde el apartado de reactivación.</p>
+
+                    <div class="dash-form-grid">
+                        <div class="dash-field">
+                            <label for="waCountryCode" class="dash-label">Lada / Código de país por defecto</label>
+                            <input type="text" id="waCountryCode" name="whatsappCountryCode" value="{{ business.whatsappCountryCode }}" placeholder="52" maxlength="6" class="dash-input">
+                        </div>
+
+                        <div class="dash-field dash-field--full">
+                            <label for="waTemplate" class="dash-label">Plantilla del mensaje</label>
+                            <textarea id="waTemplate" name="whatsappTemplate" rows="3" class="dash-input js-wa-template">{{ effectiveWhatsappTemplate }}</textarea>
+                            <div class="token-chips">
+                                <span class="token-chips-label">Variables disponibles:</span>
+                                {% for tok in ['{cliente}', '{negocio}', '{programa}', '{sellos}', '{meta}', '{faltan}', '{premio}'] %}
+                                    <button type="button" class="token-chip js-insert-token" data-token="{{ tok }}">{{ tok }}</button>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <div class="custom-save-bar">
+                    <button type="submit" class="dash-btn dash-btn--primary dash-btn--lg">
+                        Guardar personalización
+                    </button>
+                </div>
+            </form>
+
+            <aside class="custom-preview-col" aria-label="Vista previa en vivo">
+                <div class="custom-preview-sticky">
+                    <span class="custom-preview-eyebrow">Vista previa en tiempo real</span>
+                    <div
+                        class="preview-stage"
+                        id="cardPreviewStage"
+                        style="--lq-brand-color: {{ currentPrimary }}; --lq-brand-secondary: {{ currentSecondary }};"
+                    >
+                        <article class="loyalty-hero loyalty-hero--{{ currentCardStyle }}" id="previewHero">
+                            <div class="loyalty-hero-top">
+                                <div class="loyalty-hero-brand">
+                                    <img
+                                        src="{{ business.logoPath ?: '' }}"
+                                        alt=""
+                                        class="loyalty-hero-logo {{ business.logoPath ? '' : 'is-hidden' }}"
+                                        id="previewLogoImg"
+                                    >
+                                    <span
+                                        class="loyalty-hero-avatar lq-font-display {{ business.logoPath ? 'is-hidden' : '' }}"
+                                        id="previewAvatar"
+                                    >
+                                        {{ business.businessName|slice(0, 2)|upper }}
+                                    </span>
+                                    <div>
+                                        <span class="loyalty-hero-eyebrow" id="previewSubtitle">{{ business.cardSubtitle ?: 'Tarjeta digital' }}</span>
+                                        <h3 class="loyalty-hero-biz lq-font-display" id="previewBizName">{{ business.businessName }}</h3>
+                                    </div>
+                                </div>
+                                <span class="loyalty-redeem-badge">2 canjes</span>
+                            </div>
+
+                            <div class="loyalty-hero-program">
+                                <h4 class="loyalty-hero-title lq-font-display">Cliente Frecuente</h4>
+                                <p class="loyalty-hero-reward">Premio: Producto gratis a elegir</p>
+                            </div>
+
+                            <div class="loyalty-hero-holder">
+                                <div>
+                                    <span class="loyalty-holder-label">Titular</span>
+                                    <strong class="loyalty-holder-name">María López</strong>
+                                </div>
+                                <div class="loyalty-holder-right">
+                                    <span class="loyalty-holder-label">Sellos</span>
+                                    <strong class="loyalty-holder-count lq-font-display">6 / 10</strong>
+                                </div>
+                            </div>
+                        </article>
+
+                        <section class="cust-card" style="margin-top: 14px;">
+                            <div class="stamps-header">
+                                <div>
+                                    <h4 class="stamps-title lq-font-display">Tu progreso de sellos</h4>
+                                    <p class="stamps-subtitle">Te faltan <strong>4</strong> sellos para tu premio.</p>
+                                </div>
+                                <span class="stamps-status">Activa</span>
+                            </div>
+                            <div class="cust-progress-track cust-progress-track--lg">
+                                <div class="cust-progress-fill" style="width: 60%;"></div>
+                            </div>
+                            <div class="stamps-grid stamps-grid--shape-{{ currentStampShape }}" id="previewStampsGrid">
+                                {% for i in 1..10 %}
+                                    {% set filled = i <= 6 %}
+                                    <div class="stamp-slot stamp-slot--{{ currentStampShape }} {{ filled ? 'is-filled' : '' }}">
+                                        {% if filled %}
+                                            {{ lq_stamp_icon_svg(currentStampIcon, 'stamp-check') }}
+                                        {% else %}
+                                            <span>{{ i }}</span>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </section>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </main>
+</div>
+{% endblock %}
+
+{% block page_javascripts %}
+    <script src="{{ asset('js/dashboard.js') }}"></script>
+{% endblock %}

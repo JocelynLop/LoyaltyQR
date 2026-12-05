@@ -1,24 +1,29 @@
+{#
+    Plantilla base global de Loyalty QR.
+    - Carga tipografías Google Fonts (Inter + Plus Jakarta Sans) y estilos base (`app-base.css`).
+    - Inyecta en el `<body>` las variables CSS de marca (`--lq-brand-color` y `--lq-brand-secondary`)
+      cuando la vista recibe una entidad `business`, permitiendo personalización dinámica automática.
+    - Bloques extensibles: `title`, `page_stylesheets`, `body`, `page_javascripts`.
+#}
 <!DOCTYPE html>
-<html>
-    <head>
-        <meta charset="UTF-8">
-        <title>{% block title %}Welcome!{% endblock %}</title>
-        <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22><text y=%221.2em%22 font-size=%2296%22>⚫️</text><text y=%221.3em%22 x=%220.2em%22 font-size=%2276%22 fill=%22%23fff%22>sf</text></svg>">
-        {% block stylesheets %}
-        {% endblock %}
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Loyalty QR{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset('css/app-base.css') }}?v=20261205">
+    {% block page_stylesheets %}{% endblock %}
+</head>
+<body
+    class="lq-body"
+    style="--lq-brand-color: {{ business is defined and business and business.primaryColor ? business.primaryColor : '#0f172a' }}; --lq-brand-secondary: {{ business is defined and business and business.secondaryColor ? business.secondaryColor : 'color-mix(in srgb, var(--lq-brand-color) 65%, #0f172a)' }};"
+>
+    {% block body %}{% endblock %}
 
-        {% block javascripts %}
-            {% block importmap %}{{ importmap('app') }}{% endblock %}
-        {% endblock %}
-
-        {% set frankenphp_hot_reload = app.request.server.get('FRANKENPHP_HOT_RELOAD') %}
-        {% if frankenphp_hot_reload %}
-        <meta name="frankenphp-hot-reload:url" content="{{ frankenphp_hot_reload }}">
-        <script src="https://cdn.jsdelivr.net/npm/idiomorph"></script>
-        <script src="https://cdn.jsdelivr.net/npm/frankenphp-hot-reload/+esm" type="module"></script>
-        {% endif %}
-    </head>
-    <body>
-        {% block body %}{% endblock %}
-    </body>
+    <script src="{{ asset('js/app-base.js') }}"></script>
+    {% block page_javascripts %}{% endblock %}
+</body>
 </html>
