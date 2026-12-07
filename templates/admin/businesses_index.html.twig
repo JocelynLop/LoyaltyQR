@@ -1,0 +1,137 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Listado de negocios del panel admin (`/admin` — `AdminBusinessController::index`).
+    Búsqueda GET por nombre/correo + paginación manual (mismo patrón que
+    `BusinessDashboardController::movements`). Variables: `rows` (array de
+    {business, activePrograms, cardCount}), `search`, `pagination` {page, totalPages}.
+#}
+
+{% block title %}Negocios — Panel admin{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261206">
+{% endblock %}
+
+{% block body %}
+<div class="dash-page">
+    {% include 'admin/_topbar.html.twig' %}
+
+    <main class="dash-container">
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="dash-flash dash-flash--{{ label }}" role="status">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endfor %}
+
+        <div class="dash-section-head dash-section-head--row">
+            <div>
+                <h1 class="dash-section-title lq-font-display">Negocios</h1>
+                <p class="dash-section-sub">Gestiona el acceso, límite de programas y vencimiento de cada negocio.</p>
+            </div>
+            <a href="{{ path('app_admin_business_new') }}" class="dash-btn dash-btn--primary">
+                + Nuevo negocio
+            </a>
+        </div>
+
+        <section class="dash-panel">
+            <form method="get" action="{{ path('app_admin_dashboard') }}" class="admin-search-form">
+                <div class="dash-field">
+                    <label for="adminSearch" class="dash-label">Buscar</label>
+                    <input
+                        type="search"
+                        id="adminSearch"
+                        name="q"
+                        value="{{ search }}"
+                        placeholder="Nombre o correo del negocio..."
+                        class="dash-input"
+                    >
+                </div>
+                <button type="submit" class="dash-btn dash-btn--primary">Buscar</button>
+            </form>
+        </section>
+
+        {% if rows is empty %}
+            <div class="dash-empty">
+                <p class="dash-empty-title lq-font-display">
+                    {{ search ? 'Sin resultados para "' ~ search ~ '"' : 'Aún no hay negocios dados de alta' }}
+                </p>
+                <p class="dash-empty-desc">
+                    {{ search ? 'Prueba con otro nombre o correo.' : 'Da de alta el primer negocio para empezar.' }}
+                </p>
+            </div>
+        {% else %}
+            <section class="dash-section">
+                <div class="dash-table-wrap">
+                    <table class="dash-table">
+                        <thead>
+                            <tr>
+                                <th>Negocio</th>
+                                <th>Correo</th>
+                                <th>Programas activos</th>
+                                <th>Tarjetas</th>
+                                <th>Estado</th>
+                                <th>Vencimiento</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in rows %}
+                                {% set business = row.business %}
+                                <tr>
+                                    <td class="dash-td-strong">{{ business.businessName }}</td>
+                                    <td>{{ business.email }}</td>
+                                    <td>{{ row.activePrograms }}{{ business.programLimit is not null ? ' / ' ~ business.programLimit : '' }}</td>
+                                    <td>{{ row.cardCount }}</td>
+                                    <td>
+                                        {% if business.suspended %}
+                                            <span class="dash-pill dash-pill--blocked">Suspendido</span>
+                                        {% elseif business.accessBlocked %}
+                                            <span class="dash-pill dash-pill--blocked">Vencido</span>
+                                        {% elseif business.expiringSoon %}
+                                            <span class="dash-pill dash-pill--warning">Por vencer</span>
+                                        {% else %}
+                                            <span class="dash-badge dash-badge--active">Activo</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ business.subscriptionExpiresAt ? business.subscriptionExpiresAt|date('d/m/Y') : 'Sin vencimiento' }}</td>
+                                    <td>
+                                        <a href="{{ path('app_admin_business_edit', {id: business.id}) }}" class="dash-mini-btn dash-mini-btn--ghost">
+                                            Editar
+                                        </a>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if pagination.totalPages > 1 %}
+                    <div class="dash-pagination">
+                        <a
+                            href="{{ path('app_admin_dashboard', {q: search, page: max(1, pagination.page - 1)}) }}"
+                            class="dash-mini-btn dash-mini-btn--ghost {{ pagination.page <= 1 ? 'is-disabled' : '' }}"
+                            {% if pagination.page <= 1 %}aria-disabled="true" tabindex="-1" onclick="return false;"{% endif %}
+                        >
+                            ← Anterior
+                        </a>
+                        <span class="dash-pagination-label">
+                            Página {{ pagination.page }} de {{ pagination.totalPages }}
+                        </span>
+                        <a
+                            href="{{ path('app_admin_dashboard', {q: search, page: min(pagination.totalPages, pagination.page + 1)}) }}"
+                            class="dash-mini-btn dash-mini-btn--ghost {{ pagination.page >= pagination.totalPages ? 'is-disabled' : '' }}"
+                            {% if pagination.page >= pagination.totalPages %}aria-disabled="true" tabindex="-1" onclick="return false;"{% endif %}
+                        >
+                            Siguiente →
+                        </a>
+                    </div>
+                {% endif %}
+            </section>
+        {% endif %}
+    </main>
+</div>
+{% endblock %}

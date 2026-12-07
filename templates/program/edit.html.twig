@@ -1,0 +1,128 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Formulario de edición de un programa existente (`/program/{id}/edit` — `RewardProgramController::edit`).
+    Reutiliza el layout de `program/new.html.twig`, precargado con los valores actuales.
+#}
+
+{% block title %}Editar Programa — Loyalty QR{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/program-new.css') }}">
+{% endblock %}
+
+{% block body %}
+<div class="prog-page">
+    <div class="prog-layout">
+        <aside class="prog-tips">
+            <h2 class="prog-tips-title lq-font-display">Consejos para un buen programa</h2>
+            <ul class="prog-tips-list">
+                <li class="prog-tip">
+                    <span class="prog-tip-icon" aria-hidden="true">✓</span>
+                    <span>Elige un premio claro y alcanzable, como "1 café gratis" o "10% de descuento".</span>
+                </li>
+                <li class="prog-tip">
+                    <span class="prog-tip-icon" aria-hidden="true">✓</span>
+                    <span>Entre 5 y 10 sellos funciona mejor para negocios de visita frecuente.</span>
+                </li>
+                <li class="prog-tip">
+                    <span class="prog-tip-icon" aria-hidden="true">✓</span>
+                    <span>Activa "Solo 1 sello por día" para evitar que un cliente acumule sellos de golpe.</span>
+                </li>
+            </ul>
+        </aside>
+
+    <div class="prog-card">
+        <div class="prog-header">
+            <a href="{{ path('app_business_dashboard') }}" class="prog-back">← Volver al panel</a>
+            <h1 class="prog-title lq-font-display">Editar Programa de Recompensa</h1>
+            <p class="prog-subtitle">Actualiza el nombre, premio, cantidad de sellos y límite diario por visita.</p>
+        </div>
+
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="prog-flash prog-flash--{{ label }}" role="status">{{ message }}</div>
+            {% endfor %}
+        {% endfor %}
+
+        <form method="post" class="prog-form" id="progForm">
+            <input type="hidden" name="_token" value="{{ csrf_token('program_edit_' ~ program.id) }}">
+
+            <div class="prog-field">
+                <label for="progTitle" class="prog-label">Nombre del programa</label>
+                <input
+                    type="text"
+                    id="progTitle"
+                    name="title"
+                    value="{{ program.title }}"
+                    placeholder="Ej. Café Frecuente"
+                    required
+                    class="prog-input"
+                >
+            </div>
+
+            <div class="prog-field">
+                <label for="progReward" class="prog-label">Recompensa al completar</label>
+                <input
+                    type="text"
+                    id="progReward"
+                    name="rewardDescription"
+                    value="{{ program.rewardDescription }}"
+                    placeholder="Ej. 1 café americano gratis"
+                    required
+                    class="prog-input"
+                >
+            </div>
+
+            <div class="prog-field">
+                <label for="progStamps" class="prog-label">Sellos necesarios</label>
+                <input
+                    type="number"
+                    id="progStamps"
+                    name="requiredStamps"
+                    value="{{ program.requiredStamps }}"
+                    min="1"
+                    max="50"
+                    required
+                    class="prog-input"
+                >
+            </div>
+
+            <div class="prog-field">
+                <span class="prog-label">Frecuencia de sellos permitida</span>
+                <div class="prog-rule-grid">
+                    <label class="prog-rule-option">
+                        <input type="radio" name="stampRule" value="unlimited" {{ not program.oneStampPerDay ? 'checked' : '' }} class="prog-rule-input">
+                        <div class="prog-rule-box">
+                            <strong class="prog-rule-title">Sellos ilimitados por visita</strong>
+                            <p class="prog-rule-desc">El cliente puede acumular más de un sello el mismo día si vuelve a visitar o comprar.</p>
+                        </div>
+                    </label>
+
+                    <label class="prog-rule-option">
+                        <input type="radio" name="stampRule" value="one_per_day" {{ program.oneStampPerDay ? 'checked' : '' }} class="prog-rule-input">
+                        <div class="prog-rule-box">
+                            <strong class="prog-rule-title">Solo 1 sello por día</strong>
+                            <p class="prog-rule-desc">Limita a máximo 1 sello al día por cliente aunque visite dos veces el mismo día.</p>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <div class="prog-actions">
+                <a href="{{ path('app_business_dashboard') }}" class="prog-btn prog-btn--cancel">
+                    Cancelar
+                </a>
+                <button type="submit" class="prog-btn prog-btn--save" id="progSubmitBtn">
+                    Guardar cambios
+                </button>
+            </div>
+        </form>
+    </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_javascripts %}
+    <script src="{{ asset('js/program-new.js') }}"></script>
+{% endblock %}

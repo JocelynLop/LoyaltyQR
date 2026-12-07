@@ -109,6 +109,10 @@
                         {{ scopedBusiness ? 'Ver mis tarjetas' : 'Iniciar sesión y ver mis tarjetas' }}
                     </button>
                 </form>
+
+                <p style="margin-top: 12px;">
+                    <a href="{{ path('app_customer_reset_request') }}" class="cust-link">¿Olvidaste tu contraseña?</a>
+                </p>
             {% else %}
                 <div class="cust-session-bar">
                     <div class="cust-session-info">

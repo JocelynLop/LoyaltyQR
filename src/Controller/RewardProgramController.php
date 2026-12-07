@@ -31,7 +31,7 @@ class RewardProgramController extends AbstractController
      * Muestra el formulario de creación de programa (GET) y guarda el nuevo `RewardProgram` (POST).
      */
     #[Route('/new', name: 'app_program_new', methods: ['GET', 'POST'])]
-    public function new(Request $request, EntityManagerInterface $em): Response
+    public function new(Request $request, EntityManagerInterface $em, RewardProgramRepository $programRepository): Response
     {
         if ($request->isMethod('POST')) {
             // Valida token CSRF para proteger el alta del programa.
@@ -43,6 +43,13 @@ class RewardProgramController extends AbstractController
 
             /** @var Business $business */
             $business = $this->getUser();
+
+            $limit = $business->getProgramLimit();
+            if ($limit !== null && $programRepository->countActiveByBusiness($business) >= $limit) {
+                $this->addFlash('error', sprintf('Alcanzaste el límite de %d programa(s) activo(s) de tu plan. Contacta al administrador para ampliarlo.', $limit));
+
+                return $this->redirectToRoute('app_program_new');
+            }
 
             // Construye el programa (su constructor genera automáticamente el `qrToken` único).
             $program = new RewardProgram();
@@ -64,6 +71,100 @@ class RewardProgramController extends AbstractController
         return $this->render('program/new.html.twig', [
             'business' => $this->getUser(),
         ]);
+    }
+
+    /**
+     * Muestra el formulario de edición (GET) y guarda los cambios (POST) de un programa existente.
+     * Permite editar nombre, recompensa, meta de sellos y la regla diaria; el estado activo/archivado
+     * se gestiona por separado en {@see toggleActive()}.
+     */
+    #[Route('/{id}/edit', name: 'app_program_edit', methods: ['GET', 'POST'])]
+    public function edit(RewardProgram $program, Request $request, EntityManagerInterface $em): Response
+    {
+        if ($program->getBusiness() !== $this->getUser()) {
+            throw $this->createAccessDeniedException();
+        }
+
+        if ($request->isMethod('POST')) {
+            if (!$this->isCsrfTokenValid('program_edit_' . $program->getId(), (string) $request->request->get('_token'))) {
+                $this->addFlash('error', 'Token de seguridad inválido.');
+
+                return $this->redirectToRoute('app_program_edit', ['id' => $program->getId()]);
+            }
+
+            $title = trim((string) $request->request->get('title'));
+            $rewardDescription = trim((string) $request->request->get('rewardDescription'));
+
+            if ($title === '' || $rewardDescription === '') {
+                $this->addFlash('error', 'Completa el nombre del programa y la recompensa.');
+
+                return $this->redirectToRoute('app_program_edit', ['id' => $program->getId()]);
+            }
+
+            $program->setTitle($title);
+            $program->setRewardDescription($rewardDescription);
+            $program->setRequiredStamps(max(1, (int) $request->request->get('requiredStamps', $program->getRequiredStamps())));
+            $program->setOneStampPerDay($request->request->getString('stampRule', 'unlimited') === 'one_per_day');
+
+            $em->flush();
+
+            $this->addFlash('success', sprintf('Programa "%s" actualizado correctamente.', $program->getTitle()));
+
+            return $this->redirectToRoute('app_business_dashboard');
+        }
+
+        return $this->render('program/edit.html.twig', [
+            'business' => $this->getUser(),
+            'program' => $program,
+        ]);
+    }
+
+    /**
+     * Archiva o reactiva un programa perteneciente al negocio autenticado.
+     *
+     * Un programa archivado (`isActive = false`) deja de ser accesible desde su URL/QR
+     * público (`app_program_public` rechaza el acceso), pero conserva su historial,
+     * tarjetas y datos intactos: archivar nunca borra información.
+     */
+    #[Route('/{id}/archive', name: 'app_program_archive', methods: ['POST'])]
+    public function toggleActive(RewardProgram $program, Request $request, EntityManagerInterface $em, RewardProgramRepository $programRepository): Response
+    {
+        /** @var Business $business */
+        $business = $this->getUser();
+        if ($program->getBusiness() !== $business) {
+            throw $this->createAccessDeniedException();
+        }
+
+        if (!$this->isCsrfTokenValid('program_archive_' . $program->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'Token de seguridad inválido.');
+
+            return $this->redirectToRoute('app_business_dashboard');
+        }
+
+        $nextValue = !$program->isActive();
+
+        // Reactivar también cuenta contra el límite de programas: sin este chequeo, un
+        // negocio en el límite podría archivar y reactivar otro programa para esquivarlo.
+        $limit = $business->getProgramLimit();
+        if ($nextValue === true && $limit !== null && $programRepository->countActiveByBusiness($business) >= $limit) {
+            $this->addFlash('error', sprintf('No puedes reactivar "%s": alcanzaste el límite de %d programa(s) activo(s) de tu plan.', $program->getTitle(), $limit));
+
+            return $this->redirectToRoute('app_business_dashboard');
+        }
+
+        $program->setIsActive($nextValue);
+        $em->flush();
+
+        $this->addFlash(
+            'success',
+            sprintf(
+                'Programa "%s" %s.',
+                $program->getTitle(),
+                $nextValue ? 'reactivado' : 'archivado: ya no es accesible desde su QR público',
+            ),
+        );
+
+        return $this->redirectToRoute('app_business_dashboard');
     }
 
     /**

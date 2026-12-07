@@ -1,0 +1,22 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Página pública (`/negocio/suspendido` — `SecurityController::businessSuspended`) a la
+    que se redirige a un negocio cuya cuenta está suspendida o cuya suscripción venció.
+    Sin acciones: el desbloqueo solo lo puede hacer el administrador desde `/admin`.
+#}
+
+{% block title %}Cuenta suspendida — Loyalty QR{% endblock %}
+
+{% block body %}
+<div class="lq-status-page">
+    <div class="lq-status-card">
+        <span class="lq-status-badge" aria-hidden="true">!</span>
+        <h1 class="lq-status-title lq-font-display">Tu cuenta está suspendida</h1>
+        <p class="lq-status-text">
+            El acceso a este negocio fue suspendido o la suscripción venció.
+            Contacta al administrador para reactivarlo.
+        </p>
+    </div>
+</div>
+{% endblock %}

@@ -71,6 +71,18 @@
                         </select>
                     </div>
 
+                    <div class="dash-field">
+                        <label for="filterSearch" class="dash-label">Buscar cliente</label>
+                        <input
+                            type="search"
+                            id="filterSearch"
+                            name="q"
+                            value="{{ filters.q }}"
+                            placeholder="Nombre, correo o teléfono..."
+                            class="dash-input"
+                        >
+                    </div>
+
                     <div class="mov-filter-btn-wrap">
                         <button type="submit" class="dash-btn dash-btn--primary">Filtrar</button>
                     </div>
@@ -135,7 +147,7 @@
                                     </td>
                                     <td>
                                         <a
-                                            href="{{ path('app_business_movements', {mode: 'day', day: group.dateKey, type: filters.type, program: filters.program}) }}"
+                                            href="{{ path('app_business_movements', {mode: 'day', day: group.dateKey, type: filters.type, program: filters.program, q: filters.q}) }}"
                                             class="dash-mini-btn dash-mini-btn--ghost"
                                         >
                                             Ver día
@@ -146,11 +158,41 @@
                         </tbody>
                     </table>
                 </div>
+
+                {% if pagination.totalPages > 1 %}
+                    <div class="dash-pagination">
+                        <a
+                            href="{{ path('app_business_movements', filters|merge({page: max(1, pagination.page - 1)})) }}"
+                            class="dash-mini-btn dash-mini-btn--ghost {{ pagination.page <= 1 ? 'is-disabled' : '' }}"
+                            {% if pagination.page <= 1 %}aria-disabled="true" tabindex="-1" onclick="return false;"{% endif %}
+                        >
+                            ← Anterior
+                        </a>
+                        <span class="dash-pagination-label">
+                            Página {{ pagination.page }} de {{ pagination.totalPages }} ({{ summary.activeDays }} días con actividad)
+                        </span>
+                        <a
+                            href="{{ path('app_business_movements', filters|merge({page: min(pagination.totalPages, pagination.page + 1)})) }}"
+                            class="dash-mini-btn dash-mini-btn--ghost {{ pagination.page >= pagination.totalPages ? 'is-disabled' : '' }}"
+                            {% if pagination.page >= pagination.totalPages %}aria-disabled="true" tabindex="-1" onclick="return false;"{% endif %}
+                        >
+                            Siguiente →
+                        </a>
+                    </div>
+                {% endif %}
             </section>
+
+            {% set pagedCount = 0 %}
+            {% for group in dailyGroups %}
+                {% set pagedCount = pagedCount + group.totalMovements %}
+            {% endfor %}
 
             <section class="dash-section">
                 <div class="dash-section-head">
-                    <h2 class="dash-section-title lq-font-display">Detalle de Movimientos ({{ transactions|length }})</h2>
+                    <h2 class="dash-section-title lq-font-display">
+                        Detalle de Movimientos ({{ pagedCount }} de {{ summary.totalMovements }} en este periodo)
+                    </h2>
+                    <p class="dash-section-sub">Muestra los movimientos de los días listados arriba en esta página.</p>
                 </div>
 
                 <div class="dash-table-wrap">
@@ -166,29 +208,31 @@
                             </tr>
                         </thead>
                         <tbody>
-                            {% for tx in transactions %}
-                                {% set card = tx.loyaltyCard %}
-                                <tr>
-                                    <td class="dash-td-strong">{{ tx.createdAt ? tx.createdAt|date('d/m/Y') : '-' }}</td>
-                                    <td>
-                                        <div class="dash-td-strong">{{ card.customer.name }}</div>
-                                        <div class="dash-td-sub">{{ card.customer.phone }}</div>
-                                    </td>
-                                    <td>{{ card.program.title }}</td>
-                                    <td>
-                                        {% if tx.type == 'redeem' %}
-                                            <span class="dash-pill dash-pill--ready">Canje de premio</span>
-                                        {% else %}
-                                            <span class="dash-pill">Sello</span>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        <span class="mov-delta {{ tx.stampsDelta >= 0 ? 'mov-delta--plus' : 'mov-delta--minus' }}">
-                                            {{ tx.stampsDelta > 0 ? '+' ~ tx.stampsDelta : tx.stampsDelta }}
-                                        </span>
-                                    </td>
-                                    <td>{{ tx.note ?: '-' }}</td>
-                                </tr>
+                            {% for group in dailyGroups %}
+                                {% for tx in group.items %}
+                                    {% set card = tx.loyaltyCard %}
+                                    <tr>
+                                        <td class="dash-td-strong">{{ tx.createdAt ? tx.createdAt|date('d/m/Y') : '-' }}</td>
+                                        <td>
+                                            <div class="dash-td-strong">{{ card.customer.name }}</div>
+                                            <div class="dash-td-sub">{{ card.customer.phone }}</div>
+                                        </td>
+                                        <td>{{ card.program.title }}</td>
+                                        <td>
+                                            {% if tx.type == 'redeem' %}
+                                                <span class="dash-pill dash-pill--ready">Canje de premio</span>
+                                            {% else %}
+                                                <span class="dash-pill">Sello</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <span class="mov-delta {{ tx.stampsDelta >= 0 ? 'mov-delta--plus' : 'mov-delta--minus' }}">
+                                                {{ tx.stampsDelta > 0 ? '+' ~ tx.stampsDelta : tx.stampsDelta }}
+                                            </span>
+                                        </td>
+                                        <td>{{ tx.note ?: '-' }}</td>
+                                    </tr>
+                                {% endfor %}
                             {% endfor %}
                         </tbody>
                     </table>

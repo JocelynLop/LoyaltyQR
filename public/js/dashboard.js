@@ -1,7 +1,7 @@
 /**
  * Módulo JavaScript unificado para todas las vistas del panel de negocios (`/dashboard/*`).
  *
- * Agrupa 7 comportamientos independientes (cada uno se activa solo si existen sus elementos en el DOM):
+ * Agrupa 8 comportamientos independientes (cada uno se activa solo si existen sus elementos en el DOM):
  * 1. Copiar enlace público del QR de cada programa al portapapeles.
  * 2. Sincronización visual de filtros de periodo (Por día / Por mes / Todo) en Movimientos.
  * 3. Inserción de variables dinámicas (`{cliente}`, `{sellos}`, etc.) en plantillas de WhatsApp.
@@ -9,6 +9,7 @@
  * 5. Vista previa interactiva en tiempo real de la tarjeta en Personalización.
  * 6. Escáner de códigos QR con la cámara del dispositivo usando `BarcodeDetector`.
  * 7. Actualización en vivo (polling cada 3.5 s con firma SHA-1) de KPIs y tabla de clientes.
+ * 8. Búsqueda y paginación (lado cliente) de la tabla de tarjetas, re-aplicada tras cada refresco en vivo.
  */
 document.addEventListener('DOMContentLoaded', () => {
     // 1. Botones "Copiar enlace" en las tarjetas de programas del dashboard.
@@ -345,6 +346,90 @@ document.addEventListener('DOMContentLoaded', () => {
         window.addEventListener('pagehide', stopStream);
     }
 
+    // 8. Búsqueda y paginación (lado cliente) de la tabla "Tarjetas de Clientes".
+    // Funciona sobre las filas ya renderizadas y se re-aplica cada vez que el polling "En vivo"
+    // (bloque 7) reemplaza el contenido de `#dashCardsLiveContainer`, para no pelear con el refresco automático.
+    const PAGE_SIZE = 10;
+    let cardsSearchQuery = '';
+    let cardsCurrentPage = 1;
+
+    function applyCardsFilter() {
+        const container = document.getElementById('dashCardsLiveContainer');
+        const paginationEl = document.getElementById('dashCardsPagination');
+        const countEl = document.getElementById('dashCardsSearchCount');
+        if (!container) {
+            return;
+        }
+
+        const rows = Array.from(container.querySelectorAll('tbody tr[data-card-id]'));
+        if (rows.length === 0) {
+            if (countEl) {
+                countEl.textContent = '';
+            }
+            if (paginationEl) {
+                paginationEl.innerHTML = '';
+            }
+            return;
+        }
+
+        const query = cardsSearchQuery.trim().toLowerCase();
+        const matched = query === ''
+            ? rows
+            : rows.filter((row) => row.textContent.toLowerCase().includes(query));
+
+        const totalPages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
+        if (cardsCurrentPage > totalPages) {
+            cardsCurrentPage = totalPages;
+        }
+
+        const startIdx = (cardsCurrentPage - 1) * PAGE_SIZE;
+        const visibleSet = new Set(matched.slice(startIdx, startIdx + PAGE_SIZE));
+
+        rows.forEach((row) => {
+            row.style.display = visibleSet.has(row) ? '' : 'none';
+        });
+
+        if (countEl) {
+            if (matched.length === 0) {
+                countEl.textContent = 'No se encontraron clientes con ese criterio.';
+            } else {
+                const rangeStart = startIdx + 1;
+                const rangeEnd = Math.min(startIdx + PAGE_SIZE, matched.length);
+                countEl.textContent = `Mostrando ${rangeStart}–${rangeEnd} de ${matched.length}`;
+            }
+        }
+
+        if (paginationEl) {
+            if (totalPages <= 1) {
+                paginationEl.innerHTML = '';
+            } else {
+                paginationEl.innerHTML = `
+                    <button type="button" class="dash-mini-btn dash-mini-btn--ghost" id="dashCardsPrevBtn" ${cardsCurrentPage <= 1 ? 'disabled' : ''}>← Anterior</button>
+                    <span class="dash-pagination-label">Página ${cardsCurrentPage} de ${totalPages}</span>
+                    <button type="button" class="dash-mini-btn dash-mini-btn--ghost" id="dashCardsNextBtn" ${cardsCurrentPage >= totalPages ? 'disabled' : ''}>Siguiente →</button>
+                `;
+                document.getElementById('dashCardsPrevBtn')?.addEventListener('click', () => {
+                    cardsCurrentPage = Math.max(1, cardsCurrentPage - 1);
+                    applyCardsFilter();
+                });
+                document.getElementById('dashCardsNextBtn')?.addEventListener('click', () => {
+                    cardsCurrentPage += 1;
+                    applyCardsFilter();
+                });
+            }
+        }
+    }
+
+    const cardsSearchInput = document.getElementById('dashCardsSearch');
+    if (cardsSearchInput) {
+        cardsSearchInput.addEventListener('input', () => {
+            cardsSearchQuery = cardsSearchInput.value;
+            cardsCurrentPage = 1;
+            applyCardsFilter();
+        });
+        applyCardsFilter();
+    }
+
     // 7. Auto-actualización en vivo ("En vivo") de la tabla de clientes y KPIs del dashboard.
     // Consulta `/dashboard/live-data?since=<firma>` cada 3.5 s (solo si la pestaña está visible)
     // y resalta con `.is-new-row` cualquier tarjeta recién registrada.
@@ -435,6 +520,8 @@ document.addEventListener('DOMContentLoaded', () => {
                             }
                         });
                     }
+
+                    applyCardsFilter();
                 }
             } catch {
                 // Ignore transient network errors and retry on next interval

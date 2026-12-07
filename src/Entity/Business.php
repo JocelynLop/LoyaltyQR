@@ -98,6 +98,30 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $contactInfo = null;
 
+    /** Hash SHA-256 del token de restablecimiento de contraseña vigente (null si no hay solicitud activa). */
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $resetTokenHash = null;
+
+    /** Fecha de expiración del token de restablecimiento vigente. */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $resetTokenExpiresAt = null;
+
+    /** Máximo de programas de recompensa activos permitidos (null = sin límite), asignado por el administrador. */
+    #[ORM\Column(nullable: true)]
+    private ?int $programLimit = null;
+
+    /** Fecha de vencimiento de la suscripción (null = sin vencimiento gestionado). Pasada esta fecha, el acceso se bloquea. */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $subscriptionExpiresAt = null;
+
+    /** Suspensión manual por el administrador, independiente de la fecha de vencimiento. */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $suspended = false;
+
+    /** Nota libre del administrador sobre este negocio (motivo de suspensión, acuerdos de pago, etc.). */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $adminNotes = null;
+
     /**
      * Programas de recompensa creados por este negocio.
      *
@@ -352,6 +376,105 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
         $this->contactInfo = $contactInfo;
 
         return $this;
+    }
+
+    public function getResetTokenHash(): ?string
+    {
+        return $this->resetTokenHash;
+    }
+
+    public function getResetTokenExpiresAt(): ?\DateTimeImmutable
+    {
+        return $this->resetTokenExpiresAt;
+    }
+
+    public function setResetToken(?string $hash, ?\DateTimeImmutable $expiresAt): static
+    {
+        $this->resetTokenHash = $hash;
+        $this->resetTokenExpiresAt = $expiresAt;
+
+        return $this;
+    }
+
+    public function getProgramLimit(): ?int
+    {
+        return $this->programLimit;
+    }
+
+    public function setProgramLimit(?int $programLimit): static
+    {
+        $this->programLimit = $programLimit;
+
+        return $this;
+    }
+
+    public function getSubscriptionExpiresAt(): ?\DateTimeImmutable
+    {
+        return $this->subscriptionExpiresAt;
+    }
+
+    public function setSubscriptionExpiresAt(?\DateTimeImmutable $subscriptionExpiresAt): static
+    {
+        $this->subscriptionExpiresAt = $subscriptionExpiresAt;
+
+        return $this;
+    }
+
+    public function isSuspended(): bool
+    {
+        return $this->suspended;
+    }
+
+    public function setSuspended(bool $suspended): static
+    {
+        $this->suspended = $suspended;
+
+        return $this;
+    }
+
+    public function getAdminNotes(): ?string
+    {
+        return $this->adminNotes;
+    }
+
+    public function setAdminNotes(?string $adminNotes): static
+    {
+        $this->adminNotes = $adminNotes;
+
+        return $this;
+    }
+
+    /**
+     * Indica si el acceso del negocio está bloqueado: suspensión manual del administrador
+     * o suscripción vencida. Se usa tanto al autenticar (`BusinessUserChecker`) como en
+     * requests ya en sesión (`BusinessAccessSubscriber`), para que una suspensión a mitad
+     * de sesión también corte el acceso.
+     */
+    public function isAccessBlocked(): bool
+    {
+        if ($this->suspended) {
+            return true;
+        }
+
+        return $this->subscriptionExpiresAt !== null && $this->subscriptionExpiresAt < new \DateTimeImmutable();
+    }
+
+    /**
+     * Indica si la suscripción vence dentro de los próximos `$days` días (sin haber vencido ya),
+     * para mostrar el aviso preventivo en el dashboard antes de que se bloquee el acceso.
+     */
+    public function isExpiringSoon(int $days = 7): bool
+    {
+        if ($this->subscriptionExpiresAt === null) {
+            return false;
+        }
+
+        $now = new \DateTimeImmutable();
+        if ($this->subscriptionExpiresAt < $now) {
+            return false;
+        }
+
+        return $this->subscriptionExpiresAt <= $now->modify("+{$days} days");
     }
 
     /**

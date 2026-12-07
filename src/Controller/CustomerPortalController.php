@@ -9,6 +9,7 @@ use App\Repository\CustomerRepository;
 use App\Repository\LoyaltyCardRepository;
 use App\Repository\RewardProgramRepository;
 use App\Repository\StampTransactionRepository;
+use App\Service\CustomerAuthService;
 use App\Service\PublicUrlService;
 use App\Service\QrCodeService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -17,6 +18,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
@@ -83,6 +85,8 @@ class CustomerPortalController extends AbstractController
         LoyaltyCardRepository $cardRepository,
         UserPasswordHasherInterface $passwordHasher,
         EntityManagerInterface $em,
+        RateLimiterFactory $customerLoginLimiter,
+        CustomerAuthService $customerAuthService,
     ): Response {
         $program = $programRepository->findOneBy(['qrToken' => $token]);
         if (!$program || !$program->isActive()) {
@@ -116,7 +120,9 @@ class CustomerPortalController extends AbstractController
                 $plainPassword = (string) $request->request->get('password');
                 $formData['identifier'] = $identifier;
 
-                if ($identifier === '' || $plainPassword === '') {
+                if (!$customerLoginLimiter->create($request->getClientIp())->consume(1)->isAccepted()) {
+                    $error = 'Demasiados intentos de acceso. Espera unos minutos e inténtalo de nuevo.';
+                } elseif ($identifier === '' || $plainPassword === '') {
                     $error = 'Ingresa tu correo electrónico o teléfono y tu contraseña.';
                 } else {
                     $customer = $customerRepository->findOneByBusinessAndEmailOrPhone($business, $identifier);
@@ -150,6 +156,7 @@ class CustomerPortalController extends AbstractController
                             $customerRepository,
                             $passwordHasher,
                             $customer,
+                            $customerAuthService,
                         );
 
                         return $this->redirectToRoute('app_customer_card', [
@@ -221,6 +228,7 @@ class CustomerPortalController extends AbstractController
                             $customerRepository,
                             $passwordHasher,
                             $customer,
+                            $customerAuthService,
                         );
 
                         return $this->redirectToRoute('app_customer_card', [
@@ -245,19 +253,19 @@ class CustomerPortalController extends AbstractController
     /**
      * Portal global de clientes (`/mi-tarjeta`): "Mis negocios y tarjetas".
      *
-     * - Recibe logins tanto desde su propia vista como desde `/` (`origin = home`) y `/login` (`origin = login`).
      * - Busca todos los registros `Customer` con el mismo correo o teléfono y verifica la contraseña
      *   contra cada uno; solo desbloquea los negocios cuya contraseña coincida.
      * - Agrupa las tarjetas por negocio (`businessGroups`) y calcula el resumen global
      *   (negocios registrados, tarjetas activas y premios listos para canje).
-     * - Soporta `?logout=1` o `?reset=1` para cerrar sesión de cliente y volver a `/?tab=cliente`.
+     * - Soporta `?logout=1` o `?reset=1` para cerrar sesión de cliente y volver a `/`.
      */
     #[Route('/mi-tarjeta', name: 'app_customer_lookup', methods: ['GET', 'POST'])]
     public function lookup(
         Request $request,
         CustomerRepository $customerRepository,
         LoyaltyCardRepository $cardRepository,
-        UserPasswordHasherInterface $passwordHasher,
+        RateLimiterFactory $customerLoginLimiter,
+        CustomerAuthService $customerAuthService,
     ): Response {
         $session = $request->getSession();
         $currentPath = $this->generateUrl('app_customer_lookup');
@@ -265,7 +273,7 @@ class CustomerPortalController extends AbstractController
         if ($request->query->getBoolean('reset') || $request->query->getBoolean('logout')) {
             self::clearCustomerSessions($session);
 
-            $response = $this->redirectToRoute('app_home', ['tab' => 'cliente']);
+            $response = $this->redirectToRoute('app_home');
             $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
 
             return $response;
@@ -286,51 +294,21 @@ class CustomerPortalController extends AbstractController
         $error = null;
 
         if ($request->isMethod('POST')) {
-            $origin = $request->request->getString('origin', '');
             $identifier = trim((string) $request->request->get('identifier'));
             $plainPassword = (string) $request->request->get('password');
 
             if (!$this->isCsrfTokenValid('customer_lookup', (string) $request->request->get('_token'))) {
                 $error = 'La sesión del formulario expiró. Intenta nuevamente.';
+            } elseif (!$customerLoginLimiter->create($request->getClientIp())->consume(1)->isAccepted()) {
+                $error = 'Demasiados intentos de acceso. Espera unos minutos e inténtalo de nuevo.';
             } elseif ($identifier === '' || $plainPassword === '') {
                 $error = 'Ingresa tu correo electrónico o teléfono y tu contraseña.';
             } else {
-                $candidates = $customerRepository->findAllByEmailOrPhone($identifier);
-                $verified = [];
-                $hasLegacyWithoutPassword = false;
+                $error = $customerAuthService->attemptGlobalLogin($session, $identifier, $plainPassword);
 
-                foreach ($candidates as $candidate) {
-                    if ($candidate->getPassword() === null) {
-                        $hasLegacyWithoutPassword = true;
-                        continue;
-                    }
-                    if ($passwordHasher->isPasswordValid($candidate, $plainPassword)) {
-                        $verified[] = $candidate;
-                    }
-                }
-
-                if ($verified !== []) {
-                    $this->storeCustomerAuth($session, $identifier, $verified);
-
+                if ($error === null) {
                     return $this->redirectToRoute('app_customer_lookup');
                 }
-
-                if ($candidates === []) {
-                    $error = 'No encontramos una cuenta con ese correo o teléfono.';
-                } elseif ($hasLegacyWithoutPassword) {
-                    $error = 'Esta cuenta fue creada antes de activar contraseñas. Escanea el QR del negocio para configurar tu contraseña y proteger tu acceso.';
-                } else {
-                    $error = 'Correo/teléfono o contraseña incorrectos.';
-                }
-            }
-
-            if ($error !== null && in_array($origin, ['home', 'login'], true)) {
-                $this->addFlash('customer_login_error', $error);
-                $session->set('lq_customer_last_identifier', $identifier);
-
-                return $this->redirectToRoute($origin === 'login' ? 'app_login' : 'app_home', [
-                    'tab' => 'cliente',
-                ]);
             }
         }
 
@@ -442,6 +420,8 @@ class CustomerPortalController extends AbstractController
         CustomerRepository $customerRepository,
         LoyaltyCardRepository $cardRepository,
         UserPasswordHasherInterface $passwordHasher,
+        RateLimiterFactory $customerLoginLimiter,
+        CustomerAuthService $customerAuthService,
     ): Response {
         $session = $request->getSession();
         $sessionKey = 'lq_biz_customer_auth_' . $business->getId();
@@ -475,6 +455,8 @@ class CustomerPortalController extends AbstractController
 
             if (!$this->isCsrfTokenValid('customer_lookup', (string) $request->request->get('_token'))) {
                 $error = 'La sesión del formulario expiró. Intenta nuevamente.';
+            } elseif (!$customerLoginLimiter->create($request->getClientIp())->consume(1)->isAccepted()) {
+                $error = 'Demasiados intentos de acceso. Espera unos minutos e inténtalo de nuevo.';
             } elseif ($identifier === '' || $plainPassword === '') {
                 $error = 'Ingresa tu correo electrónico o teléfono y tu contraseña.';
             } else {
@@ -497,6 +479,7 @@ class CustomerPortalController extends AbstractController
                         $customerRepository,
                         $passwordHasher,
                         $candidate,
+                        $customerAuthService,
                     );
 
                     return $this->redirectToRoute('app_business_customer_portal', ['id' => $business->getId()]);
@@ -689,6 +672,7 @@ class CustomerPortalController extends AbstractController
         CustomerRepository $customerRepository,
         UserPasswordHasherInterface $passwordHasher,
         Customer $primaryCustomer,
+        CustomerAuthService $customerAuthService,
     ): void {
         $verified = [$primaryCustomer->getId() => $primaryCustomer];
 
@@ -709,33 +693,7 @@ class CustomerPortalController extends AbstractController
             }
         }
 
-        $this->storeCustomerAuth($session, $identifier, array_values($verified));
-    }
-
-    /**
-     * Persiste en sesión los IDs de las cuentas `Customer` verificadas para el usuario actual.
-     *
-     * @param Customer[] $customers
-     */
-    private function storeCustomerAuth(SessionInterface $session, string $identifier, array $customers): void
-    {
-        $ids = [];
-        $name = '';
-        foreach ($customers as $customer) {
-            if ($customer->getId() !== null) {
-                $ids[] = $customer->getId();
-                if ($name === '') {
-                    $name = (string) $customer->getName();
-                }
-            }
-        }
-
-        $session->set(self::SESSION_CUSTOMER_AUTH, [
-            'identifier' => $identifier,
-            'customer_ids' => array_values(array_unique($ids)),
-            'name' => $name,
-        ]);
-        $session->remove('lq_customer_identifier');
+        $customerAuthService->storeAuth($session, $identifier, array_values($verified));
     }
 
     /**

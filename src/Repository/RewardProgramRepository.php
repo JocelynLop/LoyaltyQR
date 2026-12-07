@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Entity\Business;
 use App\Entity\RewardProgram;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -19,6 +20,18 @@ class RewardProgramRepository extends ServiceEntityRepository
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, RewardProgram::class);
+    }
+
+    /** Cuenta los programas activos (no archivados) de un negocio, para validar `Business::programLimit`. */
+    public function countActiveByBusiness(Business $business): int
+    {
+        return (int) $this->createQueryBuilder('r')
+            ->select('COUNT(r.id)')
+            ->andWhere('r.business = :business')
+            ->andWhere('r.isActive = true')
+            ->setParameter('business', $business)
+            ->getQuery()
+            ->getSingleScalarResult();
     }
 
 //    /**

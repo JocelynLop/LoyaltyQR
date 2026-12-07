@@ -58,6 +58,14 @@ class Customer implements PasswordAuthenticatedUserInterface
     #[ORM\Column(length: 64, unique: true)]
     private ?string $qrToken = null;
 
+    /** Hash SHA-256 del token de restablecimiento de contraseña vigente (null si no hay solicitud activa). */
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $resetTokenHash = null;
+
+    /** Fecha de expiración del token de restablecimiento vigente. */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $resetTokenExpiresAt = null;
+
     /**
      * Tarjetas de lealtad asociadas a este cliente dentro del negocio.
      *
@@ -146,6 +154,24 @@ class Customer implements PasswordAuthenticatedUserInterface
     public function setQrToken(string $qrToken): static
     {
         $this->qrToken = $qrToken;
+
+        return $this;
+    }
+
+    public function getResetTokenHash(): ?string
+    {
+        return $this->resetTokenHash;
+    }
+
+    public function getResetTokenExpiresAt(): ?\DateTimeImmutable
+    {
+        return $this->resetTokenExpiresAt;
+    }
+
+    public function setResetToken(?string $hash, ?\DateTimeImmutable $expiresAt): static
+    {
+        $this->resetTokenHash = $hash;
+        $this->resetTokenExpiresAt = $expiresAt;
 
         return $this;
     }

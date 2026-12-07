@@ -16,7 +16,7 @@
 {% endblock %}
 
 {% block body %}
-<div class="cust-page">
+<div class="cust-page cust-page--portal">
     <div class="cust-shell">
         <section class="cust-brand-banner cust-brand-banner--{{ business.cardStyle ?: 'gradient' }}">
             <div class="cust-brand-head">
@@ -245,6 +245,10 @@
                         Iniciar sesión y ver tarjeta
                     </button>
                 </form>
+
+                <p style="margin-top: 12px;">
+                    <a href="{{ path('app_customer_reset_request') }}" class="cust-link">¿Olvidaste tu contraseña?</a>
+                </p>
             </div>
 
             <div class="cust-footer-links">

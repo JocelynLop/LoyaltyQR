@@ -1,0 +1,137 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Edición de negocio (`/admin/negocios/{id}/editar` — `AdminBusinessController::edit`).
+    Cuatro acciones independientes, cada una su propio form POST:
+    1. Formulario principal (`AdminBusinessType`) — nombre, correo, color, límite, vencimiento.
+    2. Notas internas (`updateNotes`).
+    3. Suspender / reactivar (`toggleSuspend`).
+    4. Regenerar enlace de activación (`regenerateLink`) y eliminar (`delete`, rechazado si tiene programas, clientes o tarjetas).
+    Variables: `form`, `business`.
+#}
+
+{% block title %}Editar {{ editedBusiness.businessName }} — Panel admin{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261206">
+{% endblock %}
+
+{% block body %}
+<div class="dash-page">
+    {% include 'admin/_topbar.html.twig' %}
+
+    <main class="dash-container dash-container--narrow">
+        <div class="dash-section-head dash-section-head--row">
+            <div>
+                <h1 class="dash-section-title lq-font-display">{{ editedBusiness.businessName }}</h1>
+                <p class="dash-section-sub">
+                    {% if editedBusiness.suspended %}
+                        <span class="dash-pill dash-pill--blocked">Suspendido</span>
+                    {% elseif editedBusiness.accessBlocked %}
+                        <span class="dash-pill dash-pill--blocked">Vencido</span>
+                    {% elseif editedBusiness.expiringSoon %}
+                        <span class="dash-pill dash-pill--warning">Por vencer</span>
+                    {% else %}
+                        <span class="dash-badge dash-badge--active">Activo</span>
+                    {% endif %}
+                </p>
+            </div>
+            <form method="post" action="{{ path('app_admin_business_toggle_suspend', {id: editedBusiness.id}) }}" class="dash-inline-form">
+                <input type="hidden" name="_token" value="{{ csrf_token('admin_business_suspend_' ~ editedBusiness.id) }}">
+                <button type="submit" class="dash-btn {{ editedBusiness.suspended ? 'dash-btn--success' : 'dash-btn--ghost' }}">
+                    {{ editedBusiness.suspended ? 'Reactivar negocio' : 'Suspender negocio' }}
+                </button>
+            </form>
+        </div>
+
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="dash-flash dash-flash--{{ label }}" role="status">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endfor %}
+
+        <section class="dash-panel">
+            {{ form_start(form, { attr: { class: 'admin-form', novalidate: 'novalidate' } }) }}
+                <div class="dash-field">
+                    {{ form_label(form.businessName, null, { label_attr: { class: 'dash-label' } }) }}
+                    {{ form_widget(form.businessName, { attr: { class: 'dash-input' } }) }}
+                    <div class="admin-field-error">{{ form_errors(form.businessName) }}</div>
+                </div>
+
+                <div class="dash-field">
+                    {{ form_label(form.email, null, { label_attr: { class: 'dash-label' } }) }}
+                    {{ form_widget(form.email, { attr: { class: 'dash-input' } }) }}
+                    <div class="admin-field-error">{{ form_errors(form.email) }}</div>
+                </div>
+
+                <div class="dash-field">
+                    {{ form_label(form.primaryColor, null, { label_attr: { class: 'dash-label' } }) }}
+                    {{ form_widget(form.primaryColor, { attr: { class: 'dash-input admin-color-input' } }) }}
+                    <div class="admin-field-error">{{ form_errors(form.primaryColor) }}</div>
+                </div>
+
+                <div class="dash-field">
+                    {{ form_label(form.programLimit, null, { label_attr: { class: 'dash-label' } }) }}
+                    {{ form_widget(form.programLimit, { attr: { class: 'dash-input', placeholder: 'Sin límite' } }) }}
+                    <p class="admin-field-help">{{ form.programLimit.vars.help }}</p>
+                    <div class="admin-field-error">{{ form_errors(form.programLimit) }}</div>
+                </div>
+
+                <div class="dash-field">
+                    {{ form_label(form.subscriptionExpiresAt, null, { label_attr: { class: 'dash-label' } }) }}
+                    {{ form_widget(form.subscriptionExpiresAt, { attr: { class: 'dash-input' } }) }}
+                    <p class="admin-field-help">{{ form.subscriptionExpiresAt.vars.help }}</p>
+                    <div class="admin-field-error">{{ form_errors(form.subscriptionExpiresAt) }}</div>
+                </div>
+
+                <div class="admin-form-actions">
+                    <a href="{{ path('app_admin_dashboard') }}" class="dash-btn dash-btn--ghost">Cancelar</a>
+                    <button type="submit" class="dash-btn dash-btn--primary">Guardar cambios</button>
+                </div>
+            {{ form_end(form) }}
+        </section>
+
+        <section class="dash-section">
+            <div class="dash-section-head">
+                <h2 class="dash-section-title lq-font-display">Notas internas</h2>
+                <p class="dash-section-sub">Solo visibles para el administrador (acuerdos de pago, motivo de suspensión, etc.).</p>
+            </div>
+            <section class="dash-panel">
+                <form method="post" action="{{ path('app_admin_business_notes', {id: editedBusiness.id}) }}" class="admin-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('admin_business_notes_' ~ editedBusiness.id) }}">
+                    <textarea name="adminNotes" rows="4" class="dash-input admin-notes-textarea" placeholder="Sin notas">{{ editedBusiness.adminNotes }}</textarea>
+                    <div class="admin-form-actions">
+                        <button type="submit" class="dash-btn dash-btn--primary">Guardar notas</button>
+                    </div>
+                </form>
+            </section>
+        </section>
+
+        <section class="dash-section">
+            <div class="dash-section-head">
+                <h2 class="dash-section-title lq-font-display">Acceso</h2>
+                <p class="dash-section-sub">Regenera el enlace de activación si el negocio lo perdió o aún no entró a su cuenta.</p>
+            </div>
+            <section class="dash-panel admin-danger-zone">
+                <form method="post" action="{{ path('app_admin_business_regenerate_link', {id: editedBusiness.id}) }}" class="dash-inline-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('admin_business_regen_' ~ editedBusiness.id) }}">
+                    <button type="submit" class="dash-btn dash-btn--ghost">Regenerar enlace de activación</button>
+                </form>
+
+                <form
+                    method="post"
+                    action="{{ path('app_admin_business_delete', {id: editedBusiness.id}) }}"
+                    class="dash-inline-form"
+                    onsubmit="return confirm('¿Eliminar \'{{ editedBusiness.businessName|e('js') }}\'? Esto solo es posible si no tiene programas, clientes ni tarjetas registradas.');"
+                >
+                    <input type="hidden" name="_token" value="{{ csrf_token('admin_business_delete_' ~ editedBusiness.id) }}">
+                    <button type="submit" class="dash-btn dash-btn--danger">Eliminar negocio</button>
+                </form>
+            </section>
+        </section>
+    </main>
+</div>
+{% endblock %}

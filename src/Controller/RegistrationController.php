@@ -2,50 +2,26 @@
 
 namespace App\Controller;
 
-use App\Entity\Business;
-use App\Form\RegistrationFormType;
-use App\Security\BusinessAuthenticator;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Bundle\SecurityBundle\Security;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Controlador de alta (registro) de nuevos negocios (`/register`).
+ * Antiguo punto de alta pública de negocios (`/register`).
  *
- * Procesa `RegistrationFormType`, encripta la contraseña con `UserPasswordHasherInterface`,
- * persiste la entidad `Business` en base de datos e inicia sesión automáticamente
- * en el firewall `main` usando `BusinessAuthenticator`.
+ * Cerrado: desde la fase de panel admin, solo el administrador da de alta negocios
+ * nuevos (`App\Controller\Admin\AdminBusinessController::new`), con enlace de
+ * activación de un solo uso en vez de contraseña elegida libremente en el registro.
+ * Se conserva la ruta (en vez de borrarla) para no dejar un 404 a quien tuviera el
+ * enlace guardado, y por si se decide reabrir el registro público en el futuro.
  */
 class RegistrationController extends AbstractController
 {
     #[Route('/register', name: 'app_register')]
-    public function register(Request $request, UserPasswordHasherInterface $userPasswordHasher, Security $security, EntityManagerInterface $entityManager): Response
+    public function register(): Response
     {
-        $user = new Business();
-        $form = $this->createForm(RegistrationFormType::class, $user);
-        $form->handleRequest($request);
+        $this->addFlash('error', 'El registro de negocios ahora lo gestiona el administrador. Contáctanos para darte de alta.');
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            /** @var string $plainPassword */
-            $plainPassword = $form->get('plainPassword')->getData();
-
-            // Encripta la contraseña en texto plano antes de guardar el negocio.
-            $user->setPassword($userPasswordHasher->hashPassword($user, $plainPassword));
-
-            $entityManager->persist($user);
-            $entityManager->flush();
-
-            // Autentica automáticamente al negocio recién creado y lo envía al dashboard.
-            return $security->login($user, BusinessAuthenticator::class, 'main');
-        }
-
-        return $this->render('registration/register.html.twig', [
-            'registrationForm' => $form,
-        ]);
+        return $this->redirectToRoute('app_home');
     }
 }

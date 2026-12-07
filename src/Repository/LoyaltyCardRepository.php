@@ -89,4 +89,33 @@ class LoyaltyCardRepository extends ServiceEntityRepository
 
         return $results;
     }
+
+    /**
+     * Busca, en una sola consulta, la tarjeta más reciente del negocio cuyo cliente
+     * coincide por correo o teléfono.
+     *
+     * Usada por el escáner manual (`/dashboard/escanear`) cuando el texto introducido
+     * no es un token de tarjeta válido, para evitar cargar todas las tarjetas del
+     * negocio y compararlas una por una en PHP.
+     */
+    public function findOneByBusinessAndCustomerIdentifier(Business $business, string $identifier): ?LoyaltyCard
+    {
+        $clean = trim($identifier);
+        if ($clean === '') {
+            return null;
+        }
+
+        return $this->createQueryBuilder('lc')
+            ->innerJoin('lc.customer', 'c')
+            ->andWhere('lc.business = :business')
+            ->andWhere('c.business = :business')
+            ->andWhere('LOWER(c.email) = :email OR c.phone = :phone')
+            ->setParameter('business', $business)
+            ->setParameter('email', mb_strtolower($clean))
+            ->setParameter('phone', $clean)
+            ->orderBy('lc.id', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
 }

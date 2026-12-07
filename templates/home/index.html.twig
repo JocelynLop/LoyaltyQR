@@ -2,20 +2,20 @@
 
 {#
     Pantalla de inicio y acceso principal (`/` — `HomeController::index`).
-    Presenta un selector segmentado (Empresa vs Cliente) en la misma vista:
-    - Panel Empresa: envía POST a `app_login` con CSRF `authenticate` y opción `_remember_me`.
-    - Panel Cliente: envía POST a `app_customer_lookup` con `origin="home"` y CSRF `customer_lookup`.
-    Variables recibidas: `last_username`, `error`, `activeSegment`, `lastCustomerIdentifier`.
+    Formulario unificado de login: un único campo identificador (correo o teléfono) +
+    contraseña, sin distinguir Empresa/Cliente de antemano. Envía POST a `app_login`
+    (interceptado por `BusinessAuthenticator`, que detecta automáticamente si el
+    identificador corresponde a una cuenta de negocio o de cliente).
+    Variables recibidas: `last_username`, `error`.
 #}
 
 {% block title %}Loyalty QR — Iniciar sesión{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/home.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/home.css') }}?v=20261206">
 {% endblock %}
 
 {% block body %}
-{% set isCliente = activeSegment == 'cliente' %}
 <div class="home-page">
     <header class="home-header">
         <div class="home-brand">
@@ -25,53 +25,38 @@
                 <span class="home-brand-sub">Tarjetas digitales y programas de sellos</span>
             </div>
         </div>
+
+        <a href="{{ path('app_admin_login') }}" class="home-admin-link">Admin</a>
     </header>
 
     <main class="home-main">
         <div class="home-intro">
             <h1 class="home-title lq-font-display">Iniciar sesión</h1>
-            <p class="home-subtitle">Selecciona si deseas ingresar como empresa o como cliente.</p>
+            <p class="home-subtitle">Ingresa tu correo o teléfono y tu contraseña. Detectamos automáticamente si es tu cuenta de negocio o de cliente.</p>
+
+            <ul class="home-features">
+                <li class="home-feature">
+                    <span class="home-feature-icon" aria-hidden="true">✓</span>
+                    <span>Administra programas de sellos y tarjetas digitales de tu negocio.</span>
+                </li>
+                <li class="home-feature">
+                    <span class="home-feature-icon" aria-hidden="true">✓</span>
+                    <span>Tus clientes ven su progreso y canjean premios desde el celular.</span>
+                </li>
+                <li class="home-feature">
+                    <span class="home-feature-icon" aria-hidden="true">✓</span>
+                    <span>Sin apps que instalar: todo funciona con un código QR.</span>
+                </li>
+            </ul>
         </div>
 
         <div class="home-auth-wrap">
-            <div class="auth-segment" role="tablist" aria-label="Tipo de acceso">
-                <button
-                    type="button"
-                    role="tab"
-                    id="segBtnEmpresa"
-                    aria-controls="panelEmpresa"
-                    aria-selected="{{ not isCliente ? 'true' : 'false' }}"
-                    data-segment="empresa"
-                    class="auth-segment-btn {{ not isCliente ? 'is-active' : '' }}"
-                >
-                    Empresa
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    id="segBtnCliente"
-                    aria-controls="panelCliente"
-                    aria-selected="{{ isCliente ? 'true' : 'false' }}"
-                    data-segment="cliente"
-                    class="auth-segment-btn auth-segment-btn--customer {{ isCliente ? 'is-active' : '' }}"
-                >
-                    Cliente
-                </button>
-            </div>
-
-            <section
-                id="panelEmpresa"
-                role="tabpanel"
-                aria-labelledby="segBtnEmpresa"
-                data-segment-panel="empresa"
-                class="home-card home-card--business {{ not isCliente ? 'is-active' : '' }}"
-                {% if isCliente %}hidden{% endif %}
-            >
-                <div class="home-card-head">
-                    <span class="home-pill home-pill--dark">Empresas</span>
-                    <h2 class="home-card-title lq-font-display">Acceso para negocios</h2>
-                    <p class="home-card-desc">Administra programas, escanea tarjetas QR, revisa movimientos y personaliza tu marca.</p>
-                </div>
+            <section class="home-card home-card--unified">
+                {% for message in app.flashes('error') %}
+                    <div class="home-alert home-alert--error" role="alert">
+                        {{ message }}
+                    </div>
+                {% endfor %}
 
                 {% if error %}
                     <div class="home-alert home-alert--error" role="alert">
@@ -81,25 +66,25 @@
 
                 <form method="post" action="{{ path('app_login') }}" class="home-form js-submit-lock">
                     <div class="home-field">
-                        <label for="homeBizEmail" class="home-label">Correo electrónico del negocio</label>
+                        <label for="homeIdentifier" class="home-label">Correo electrónico o teléfono</label>
                         <input
-                            type="email"
-                            id="homeBizEmail"
-                            name="email"
+                            type="text"
+                            id="homeIdentifier"
+                            name="identifier"
                             value="{{ last_username }}"
-                            autocomplete="email"
+                            autocomplete="username"
                             required
-                            placeholder="correo@negocio.com"
+                            placeholder="tu@correo.com o 5512345678"
                             class="home-input"
                         >
                     </div>
 
                     <div class="home-field">
-                        <label for="homeBizPassword" class="home-label">Contraseña</label>
+                        <label for="homePassword" class="home-label">Contraseña</label>
                         <div class="auth-password-wrap">
                             <input
                                 type="password"
-                                id="homeBizPassword"
+                                id="homePassword"
                                 name="password"
                                 autocomplete="current-password"
                                 required
@@ -109,7 +94,7 @@
                             <button
                                 type="button"
                                 class="auth-toggle-pass js-toggle-password"
-                                data-target="homeBizPassword"
+                                data-target="homePassword"
                                 aria-label="Mostrar u ocultar contraseña"
                             >
                                 Ver
@@ -125,86 +110,17 @@
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
 
                     <button type="submit" class="home-btn home-btn--dark" data-loading-text="Ingresando...">
-                        Entrar al panel de negocio
+                        Entrar
                     </button>
                 </form>
 
-                <div class="home-card-foot">
-                    <span>¿Tu negocio aún no tiene cuenta?</span>
-                    <a href="{{ path('app_register') }}" class="home-link">Registrar negocio</a>
+                <div class="home-card-foot home-card-foot--links">
+                    <a href="{{ path('app_business_reset_request') }}" class="home-link home-link--muted">¿Olvidaste tu contraseña de negocio?</a>
+                    <a href="{{ path('app_customer_reset_request') }}" class="home-link home-link--muted">¿Olvidaste tu contraseña de cliente?</a>
                 </div>
             </section>
 
-            <section
-                id="panelCliente"
-                role="tabpanel"
-                aria-labelledby="segBtnCliente"
-                data-segment-panel="cliente"
-                class="home-card home-card--customer {{ isCliente ? 'is-active' : '' }}"
-                {% if not isCliente %}hidden{% endif %}
-            >
-                <div class="home-card-head">
-                    <span class="home-pill home-pill--accent">Clientes</span>
-                    <h2 class="home-card-title lq-font-display">Acceso para clientes</h2>
-                    <p class="home-card-desc">Inicia sesión con tu correo o teléfono y tu contraseña para ver todos los negocios donde estás registrado, tus tarjetas y tu progreso.</p>
-                </div>
-
-                {% for message in app.flashes('customer_login_error') %}
-                    <div class="home-alert home-alert--error" role="alert">
-                        {{ message }}
-                    </div>
-                {% endfor %}
-
-                <form method="post" action="{{ path('app_customer_lookup') }}" class="home-form js-submit-lock">
-                    <input type="hidden" name="_token" value="{{ csrf_token('customer_lookup') }}">
-                    <input type="hidden" name="origin" value="home">
-
-                    <div class="home-field">
-                        <label for="homeCustIdentifier" class="home-label">Correo electrónico o teléfono</label>
-                        <input
-                            type="text"
-                            id="homeCustIdentifier"
-                            name="identifier"
-                            value="{{ lastCustomerIdentifier }}"
-                            autocomplete="username"
-                            placeholder="tu@correo.com o 5512345678"
-                            required
-                            class="home-input"
-                        >
-                    </div>
-
-                    <div class="home-field">
-                        <label for="homeCustPassword" class="home-label">Contraseña</label>
-                        <div class="auth-password-wrap">
-                            <input
-                                type="password"
-                                id="homeCustPassword"
-                                name="password"
-                                autocomplete="current-password"
-                                placeholder="••••••••"
-                                required
-                                class="home-input auth-input--password"
-                            >
-                            <button
-                                type="button"
-                                class="auth-toggle-pass js-toggle-password"
-                                data-target="homeCustPassword"
-                                aria-label="Mostrar u ocultar contraseña"
-                            >
-                                Ver
-                            </button>
-                        </div>
-                    </div>
-
-                    <button type="submit" class="home-btn home-btn--accent" data-loading-text="Ingresando...">
-                        Iniciar sesión y ver mis tarjetas
-                    </button>
-                </form>
-
-                <div class="home-card-foot">
-                    <span>¿Primera vez en un negocio? Escanea su código QR en el establecimiento para registrarte con tu contraseña.</span>
-                </div>
-            </section>
+            <p class="home-scan-hint">¿Primera vez en un negocio? Escanea su código QR en el establecimiento para registrarte.</p>
         </div>
     </main>
 </div>

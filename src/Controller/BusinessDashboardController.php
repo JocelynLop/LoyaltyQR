@@ -392,6 +392,9 @@ class BusinessDashboardController extends AbstractController
             $typeParam = 'all';
         }
         $programId = max(0, $request->query->getInt('program', 0));
+        $search = trim($request->query->getString('q', ''));
+        $page = max(1, $request->query->getInt('page', 1));
+        $daysPerPage = 7;
 
         $start = null;
         $end = null;
@@ -420,6 +423,7 @@ class BusinessDashboardController extends AbstractController
             $end,
             $typeParam === 'all' ? null : $typeParam,
             $programId > 0 ? $programId : null,
+            $search !== '' ? $search : null,
         );
 
         $dailyGroups = [];
@@ -460,24 +464,39 @@ class BusinessDashboardController extends AbstractController
 
         $programs = $programRepository->findBy(['business' => $business], ['title' => 'ASC']);
 
+        // Pagina por día (no por transacción individual) para que cada tarjeta de día
+        // en la vista siempre muestre su resumen y movimientos completos, sin cortes a mitad de día.
+        $allDailyGroups = array_values($dailyGroups);
+        $totalDays = count($allDailyGroups);
+        $totalPages = max(1, (int) ceil($totalDays / $daysPerPage));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+        }
+        $pagedDailyGroups = array_slice($allDailyGroups, ($page - 1) * $daysPerPage, $daysPerPage);
+
         return $this->render('business/movements.html.twig', [
             'business' => $business,
             'programs' => $programs,
             'transactions' => $transactions,
-            'dailyGroups' => array_values($dailyGroups),
+            'dailyGroups' => $pagedDailyGroups,
             'filters' => [
                 'mode' => $mode,
                 'day' => $dayParam,
                 'month' => $monthParam,
                 'type' => $typeParam,
                 'program' => $programId,
+                'q' => $search,
+            ],
+            'pagination' => [
+                'page' => $page,
+                'totalPages' => $totalPages,
             ],
             'summary' => [
                 'totalMovements' => count($transactions),
                 'earnCount' => $earnCount,
                 'redeemCount' => $redeemCount,
                 'stampsAdded' => $stampsAdded,
-                'activeDays' => count($dailyGroups),
+                'activeDays' => $totalDays,
             ],
         ]);
     }
@@ -632,22 +651,7 @@ class BusinessDashboardController extends AbstractController
             }
 
             if (!$card) {
-                $cards = $cardRepository->findBy(['business' => $business], ['id' => 'DESC']);
-                $needle = mb_strtolower($rawCode);
-                foreach ($cards as $c) {
-                    $customer = $c->getCustomer();
-                    if (
-                        $customer
-                        && $customer->getBusiness() === $business
-                        && (
-                            mb_strtolower((string) $customer->getEmail()) === $needle
-                            || trim((string) $customer->getPhone()) === $rawCode
-                        )
-                    ) {
-                        $card = $c;
-                        break;
-                    }
-                }
+                $card = $cardRepository->findOneByBusinessAndCustomerIdentifier($business, $rawCode);
             }
 
             if (!$card) {

@@ -32,6 +32,12 @@
         </div>
     </div>
 
+    {% if business.isExpiringSoon %}
+        <div class="dash-expiry-banner" role="status">
+            Tu suscripción vence el {{ business.subscriptionExpiresAt|date('d/m/Y') }}. Contacta al administrador si necesitas renovarla.
+        </div>
+    {% endif %}
+
     <nav class="dash-nav-wrap" aria-label="Secciones del panel">
         <div class="dash-nav">
             <a href="{{ path('app_business_dashboard') }}" class="dash-nav-link {{ activeTab == 'dashboard' ? 'is-active' : '' }}">

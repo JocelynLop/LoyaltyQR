@@ -1,13 +1,41 @@
 /*
  * Estilos de la pantalla dedicada de login (`/login` — `templates/security/login.html.twig`).
  * En móvil muestra una tarjeta centrada; en escritorio (>=1024px) usa layout dividido 5/7
- * con panel lateral oscuro informativo y formulario segmentado Empresa/Cliente.
+ * con panel lateral oscuro informativo y el formulario unificado de acceso.
  */
 .login-shell {
+    position: relative;
     min-height: 100vh;
     display: grid;
     grid-template-columns: 1fr;
     overflow-x: clip;
+}
+
+.login-admin-link {
+    position: absolute;
+    top: 20px;
+    right: 16px;
+    z-index: 1;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: var(--lq-bg-surface);
+    color: var(--lq-text-secondary);
+    border: 1px solid var(--lq-border-color);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 0.15s ease;
+}
+
+.login-admin-link:hover {
+    background: var(--lq-bg-subtle);
+}
+
+@media (min-width: 768px) {
+    .login-admin-link {
+        top: 24px;
+        right: 24px;
+    }
 }
 
 .login-aside {
@@ -68,54 +96,6 @@
 
 .login-header {
     margin-bottom: 18px;
-}
-
-.auth-segment {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px;
-    padding: 4px;
-    background: #e2e8f0;
-    border-radius: 12px;
-    border: 1px solid #cbd5e1;
-    margin-bottom: 20px;
-}
-
-.auth-segment-btn {
-    appearance: none;
-    border: 0;
-    background: transparent;
-    padding: 10px 14px;
-    border-radius: 9px;
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--lq-text-secondary);
-    cursor: pointer;
-    transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.auth-segment-btn:hover {
-    color: var(--lq-text-primary);
-}
-
-.auth-segment-btn.is-active {
-    background: #0f172a;
-    color: #ffffff;
-    box-shadow: 0 3px 10px -2px rgba(15, 23, 42, 0.25);
-}
-
-.auth-segment-btn--customer.is-active {
-    background: #059669;
-    color: #ffffff;
-    box-shadow: 0 3px 10px -2px rgba(5, 150, 105, 0.32);
-}
-
-.login-segment-panel[hidden] {
-    display: none !important;
-}
-
-.login-submit--customer {
-    background: #059669;
 }
 
 .login-title {

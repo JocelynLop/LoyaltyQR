@@ -1,0 +1,36 @@
+{#
+    Cabecera y navegación del panel admin (`/admin/*`). Reutiliza las clases `.dash-*`
+    de `dashboard.css` (mismo look & feel que el panel de negocios) sin ningún
+    selector de negocio activo — aquí el usuario autenticado es un `AdminUser`.
+#}
+<header class="dash-topbar">
+    <div class="dash-topbar-inner">
+        <div class="dash-business-meta">
+            <span class="dash-avatar lq-font-display">AD</span>
+            <div class="dash-business-text">
+                <p class="dash-business-name lq-font-display">Panel admin</p>
+                <p class="dash-business-email">{{ app.user.email }}</p>
+            </div>
+        </div>
+
+        <div class="dash-actions">
+            <a href="{{ path('app_admin_business_new') }}" class="dash-btn dash-btn--primary">
+                + Nuevo negocio
+            </a>
+            <a href="{{ path('app_admin_logout') }}" class="dash-btn dash-btn--ghost">
+                Salir
+            </a>
+        </div>
+    </div>
+
+    <nav class="dash-nav-wrap" aria-label="Secciones del panel admin">
+        <div class="dash-nav">
+            <a href="{{ path('app_admin_dashboard') }}" class="dash-nav-link {{ app.request.attributes.get('_route') == 'app_admin_dashboard' ? 'is-active' : '' }}">
+                Negocios
+            </a>
+            <a href="{{ path('app_admin_account') }}" class="dash-nav-link {{ app.request.attributes.get('_route') == 'app_admin_account' ? 'is-active' : '' }}">
+                Mi cuenta
+            </a>
+        </div>
+    </nav>
+</header>

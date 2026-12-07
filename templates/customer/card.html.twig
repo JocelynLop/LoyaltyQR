@@ -28,7 +28,7 @@
 {% set stampIcon = business.stampIcon ?: 'check' %}
 {% set stampShape = business.stampShape ?: 'circle' %}
 
-<div class="cust-page">
+<div class="cust-page cust-page--card">
     <div class="cust-shell">
         {% for label, messages in app.flashes %}
             {% for message in messages %}

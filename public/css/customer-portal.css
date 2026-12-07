@@ -512,6 +512,7 @@
 }
 
 .cust-mini-card {
+    position: relative;
     padding: 18px;
     border-radius: var(--lq-radius-md);
     border: 1px solid var(--lq-border-color);
@@ -520,6 +521,12 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.cust-mini-card:has(.cust-mini-link:hover) {
+    box-shadow: var(--lq-shadow-md, 0 8px 20px rgba(15, 23, 42, 0.1));
+    transform: translateY(-1px);
 }
 
 .cust-mini-card-top {
@@ -579,6 +586,14 @@
 
 .cust-mini-link:hover {
     text-decoration: underline;
+}
+
+/* Stretched-link pattern: makes the whole card clickable while keeping a single
+   real <a> for semantics, keyboard focus and right-click "open in new tab". */
+.cust-mini-link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
 }
 
 .cust-progress-wrap {
@@ -1304,6 +1319,60 @@
     }
 
     .cust-summary-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+@media (min-width: 1024px) {
+    /* `/p/{token}` — banner y formulario lado a lado */
+    .cust-page--portal .cust-shell {
+        max-width: 1040px;
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 40px;
+    }
+
+    .cust-page--portal .cust-brand-banner {
+        flex: 0 0 420px;
+        position: sticky;
+        top: 60px;
+        padding: 36px 30px;
+    }
+
+    .cust-page--portal .cust-business-name {
+        font-size: 26px;
+    }
+
+    .cust-page--portal .cust-card {
+        flex: 1;
+        padding: 34px 36px;
+    }
+
+    /* `/tarjeta/{token}` — tarjeta hero fija junto al progreso de sellos */
+    .cust-page--card .cust-shell {
+        max-width: 980px;
+        display: grid;
+        grid-template-columns: 360px 1fr;
+        align-items: start;
+        gap: 32px;
+    }
+
+    .cust-page--card .cust-shell > .cust-alert,
+    .cust-page--card .cust-shell > .biz-scan-bar {
+        grid-column: 1 / -1;
+    }
+
+    .cust-page--card .loyalty-hero {
+        position: sticky;
+        top: 60px;
+    }
+
+    /* `/mi-tarjeta` — panel ancho con más tarjetas por fila */
+    .cust-shell--wide {
+        max-width: 1100px;
+    }
+
+    .cust-shell--wide .cust-cards-grid {
         grid-template-columns: repeat(3, 1fr);
     }
 }

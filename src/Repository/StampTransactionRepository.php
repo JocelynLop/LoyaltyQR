@@ -33,6 +33,7 @@ class StampTransactionRepository extends ServiceEntityRepository
      * @param \DateTimeImmutable|null $end       Límite superior exclusivo (`createdAt < end`).
      * @param string|null             $type      Tipo de movimiento (`'earn'` o `'redeem'`).
      * @param int|null                $programId ID del programa para filtrar (si > 0).
+     * @param string|null             $search    Texto libre: nombre, correo o teléfono del cliente.
      *
      * @return StampTransaction[]
      */
@@ -42,16 +43,30 @@ class StampTransactionRepository extends ServiceEntityRepository
         ?\DateTimeImmutable $end = null,
         ?string $type = null,
         ?int $programId = null,
+        ?string $search = null,
     ): array {
+        $qb = $this->buildFilteredQuery($business, $start, $end, $type, $programId, $search)
+            ->orderBy('s.createdAt', 'DESC')
+            ->addOrderBy('s.id', 'DESC');
+
+        return $qb->getQuery()->getResult();
+    }
+
+    private function buildFilteredQuery(
+        Business $business,
+        ?\DateTimeImmutable $start,
+        ?\DateTimeImmutable $end,
+        ?string $type,
+        ?int $programId,
+        ?string $search,
+    ) {
         $qb = $this->createQueryBuilder('s')
             ->innerJoin('s.loyaltyCard', 'lc')
             ->innerJoin('lc.customer', 'c')
             ->innerJoin('lc.program', 'p')
             ->addSelect('lc', 'c', 'p')
             ->andWhere('lc.business = :business')
-            ->setParameter('business', $business)
-            ->orderBy('s.createdAt', 'DESC')
-            ->addOrderBy('s.id', 'DESC');
+            ->setParameter('business', $business);
 
         if ($start !== null) {
             $qb->andWhere('s.createdAt >= :start')
@@ -73,7 +88,14 @@ class StampTransactionRepository extends ServiceEntityRepository
                 ->setParameter('programId', $programId);
         }
 
-        return $qb->getQuery()->getResult();
+        $search = trim((string) $search);
+        if ($search !== '') {
+            $qb->andWhere('LOWER(c.name) LIKE :search OR LOWER(c.email) LIKE :search OR c.phone LIKE :searchRaw')
+                ->setParameter('search', '%' . mb_strtolower($search) . '%')
+                ->setParameter('searchRaw', '%' . $search . '%');
+        }
+
+        return $qb;
     }
 
     /**

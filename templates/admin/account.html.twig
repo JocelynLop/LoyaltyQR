@@ -1,0 +1,96 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Cuenta propia del administrador (`/admin/cuenta` — `AdminAccountController::index`).
+    Permite cambiar correo, nombre y/o contraseña; la contraseña es opcional (vacía =
+    conservar la actual). Variables: `admin` (AdminUser autenticado), `error`.
+#}
+
+{% block title %}Mi cuenta — Panel admin{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261206">
+{% endblock %}
+
+{% block body %}
+<div class="dash-page">
+    {% include 'admin/_topbar.html.twig' %}
+
+    <main class="dash-container dash-container--narrow">
+        <div class="dash-section-head">
+            <h1 class="dash-section-title lq-font-display">Mi cuenta</h1>
+            <p class="dash-section-sub">Actualiza tu correo o contraseña de acceso al panel admin.</p>
+        </div>
+
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="dash-flash dash-flash--{{ label }}" role="status">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endfor %}
+
+        <section class="dash-panel">
+            {% if error %}
+                <div class="dash-flash dash-flash--error" role="alert">{{ error }}</div>
+            {% endif %}
+
+            <form method="post" action="{{ path('app_admin_account') }}" class="admin-form">
+                <div class="dash-field">
+                    <label for="adminAccountEmail" class="dash-label">Correo electrónico</label>
+                    <input
+                        type="email"
+                        id="adminAccountEmail"
+                        name="email"
+                        value="{{ admin.email }}"
+                        required
+                        class="dash-input"
+                    >
+                </div>
+
+                <div class="dash-field">
+                    <label for="adminAccountName" class="dash-label">Nombre (opcional)</label>
+                    <input
+                        type="text"
+                        id="adminAccountName"
+                        name="name"
+                        value="{{ admin.name }}"
+                        class="dash-input"
+                    >
+                </div>
+
+                <div class="dash-field">
+                    <label for="adminAccountPassword" class="dash-label">Nueva contraseña</label>
+                    <input
+                        type="password"
+                        id="adminAccountPassword"
+                        name="password"
+                        autocomplete="new-password"
+                        placeholder="Déjalo vacío para no cambiarla"
+                        class="dash-input"
+                    >
+                    <p class="admin-field-help">Déjalo vacío para conservar tu contraseña actual.</p>
+                </div>
+
+                <div class="dash-field">
+                    <label for="adminAccountPasswordConfirm" class="dash-label">Confirmar nueva contraseña</label>
+                    <input
+                        type="password"
+                        id="adminAccountPasswordConfirm"
+                        name="password_confirm"
+                        autocomplete="new-password"
+                        class="dash-input"
+                    >
+                </div>
+
+                <input type="hidden" name="_token" value="{{ csrf_token('admin_account_update') }}">
+
+                <div class="admin-form-actions">
+                    <button type="submit" class="dash-btn dash-btn--primary">Guardar cambios</button>
+                </div>
+            </form>
+        </section>
+    </main>
+</div>
+{% endblock %}

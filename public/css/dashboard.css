@@ -28,6 +28,19 @@
     gap: 10px;
 }
 
+.dash-expiry-banner {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 10px 16px;
+    background: var(--lq-warning-bg);
+    border-top: 1px solid var(--lq-warning-border);
+    border-bottom: 1px solid var(--lq-warning-border);
+    color: var(--lq-warning-text);
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+}
+
 .dash-business-meta {
     display: flex;
     align-items: center;
@@ -293,6 +306,21 @@
     border: 1px solid #a7f3d0;
 }
 
+.dash-badge--inactive {
+    background: #f1f5f9;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+}
+
+.dash-program-card--archived {
+    opacity: 0.75;
+}
+
+.dash-program-manage {
+    display: flex;
+    gap: 8px;
+}
+
 .dash-pill {
     display: inline-block;
     font-size: 12px;
@@ -468,6 +496,16 @@
 
 .dash-mini-btn--ghost:hover {
     background: #f1f5f9;
+}
+
+.dash-mini-btn--danger {
+    background: #fef2f2;
+    color: #b91c1c;
+    border-color: #fecaca;
+}
+
+.dash-mini-btn--danger:hover {
+    background: #fee2e2;
 }
 
 .dash-mini-btn--success {
@@ -693,6 +731,42 @@
 .dash-input--mono {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     text-transform: lowercase;
+}
+
+.dash-cards-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 14px 0;
+}
+
+.dash-cards-toolbar .dash-input {
+    max-width: 360px;
+}
+
+.dash-cards-search-count {
+    font-size: 12px;
+    color: var(--lq-text-muted);
+    white-space: nowrap;
+}
+
+.dash-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 16px;
+}
+
+.dash-pagination-label {
+    font-size: 13px;
+    color: var(--lq-text-secondary);
+}
+
+.dash-mini-btn.is-disabled {
+    opacity: 0.4;
+    pointer-events: none;
+    cursor: default;
 }
 
 .dash-input--file {

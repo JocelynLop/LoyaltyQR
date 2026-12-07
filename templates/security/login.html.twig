@@ -2,20 +2,24 @@
 
 {#
     Pantalla dedicada de inicio de sesión (`/login` — `SecurityController::login`).
-    Layout dividido en escritorio (panel lateral informativo + tarjeta de acceso segmentado).
+    Formulario unificado de login: un único campo identificador (correo o teléfono) +
+    contraseña, sin distinguir Empresa/Cliente de antemano. Envía POST a `app_login`
+    (interceptado por `BusinessAuthenticator`, que detecta automáticamente si el
+    identificador corresponde a una cuenta de negocio o de cliente).
     Comparte la lógica interactiva con `/` mediante `public/js/login.js`.
-    Variables recibidas: `last_username`, `error`, `activeSegment`, `lastCustomerIdentifier`.
+    Variables recibidas: `last_username`, `error`.
 #}
 
 {% block title %}Iniciar sesión — Loyalty QR{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/login.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/login.css') }}?v=20261206">
 {% endblock %}
 
 {% block body %}
-{% set isCliente = activeSegment == 'cliente' %}
 <div class="login-shell">
+    <a href="{{ path('app_admin_login') }}" class="login-admin-link">Admin</a>
+
     <aside class="login-aside" aria-hidden="true">
         <div class="login-brand">
             <span class="login-brand-badge lq-font-display">LQ</span>
@@ -45,177 +49,83 @@
 
             <div class="login-header">
                 <h1 class="login-title lq-font-display">Bienvenido de nuevo</h1>
-                <p class="login-subtitle">Elige tu tipo de cuenta para iniciar sesión.</p>
+                <p class="login-subtitle">Ingresa tu correo o teléfono y tu contraseña.</p>
             </div>
 
-            <div class="auth-segment" role="tablist" aria-label="Tipo de acceso">
-                <button
-                    type="button"
-                    role="tab"
-                    id="segBtnEmpresa"
-                    aria-controls="panelEmpresa"
-                    aria-selected="{{ not isCliente ? 'true' : 'false' }}"
-                    data-segment="empresa"
-                    class="auth-segment-btn {{ not isCliente ? 'is-active' : '' }}"
-                >
-                    Empresa
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    id="segBtnCliente"
-                    aria-controls="panelCliente"
-                    aria-selected="{{ isCliente ? 'true' : 'false' }}"
-                    data-segment="cliente"
-                    class="auth-segment-btn auth-segment-btn--customer {{ isCliente ? 'is-active' : '' }}"
-                >
-                    Cliente
-                </button>
-            </div>
+            {% if error %}
+                <div class="login-alert login-alert--error" role="alert">
+                    {{ error.messageKey|trans(error.messageData, 'security') }}
+                </div>
+            {% endif %}
 
-            <div
-                id="panelEmpresa"
-                role="tabpanel"
-                aria-labelledby="segBtnEmpresa"
-                data-segment-panel="empresa"
-                class="login-segment-panel {{ not isCliente ? 'is-active' : '' }}"
-                {% if isCliente %}hidden{% endif %}
-            >
-                {% if error %}
-                    <div class="login-alert login-alert--error" role="alert">
-                        {{ error.messageKey|trans(error.messageData, 'security') }}
-                    </div>
-                {% endif %}
+            {% if app.user %}
+                <div class="login-alert login-alert--info">
+                    <span>Sesión activa como <strong>{{ app.user.userIdentifier }}</strong></span>
+                    <a href="{{ path('app_logout') }}" class="login-inline-link">Cerrar sesión</a>
+                </div>
+            {% endif %}
 
-                {% if app.user %}
-                    <div class="login-alert login-alert--info">
-                        <span>Sesión activa como <strong>{{ app.user.userIdentifier }}</strong></span>
-                        <a href="{{ path('app_logout') }}" class="login-inline-link">Cerrar sesión</a>
-                    </div>
-                {% endif %}
+            <form method="post" action="{{ path('app_login') }}" class="login-form js-submit-lock" id="loginForm">
+                <div class="login-field">
+                    <label for="loginIdentifier" class="login-label">Correo electrónico o teléfono</label>
+                    <input
+                        type="text"
+                        value="{{ last_username }}"
+                        name="identifier"
+                        id="loginIdentifier"
+                        autocomplete="username"
+                        required
+                        placeholder="tu@correo.com o 5512345678"
+                        class="login-input"
+                    >
+                </div>
 
-                <form method="post" action="{{ path('app_login') }}" class="login-form js-submit-lock" id="loginForm">
-                    <div class="login-field">
-                        <label for="loginEmail" class="login-label">Correo electrónico del negocio</label>
+                <div class="login-field">
+                    <label for="loginPassword" class="login-label">Contraseña</label>
+                    <div class="login-password-wrap">
                         <input
-                            type="email"
-                            value="{{ last_username }}"
-                            name="email"
-                            id="loginEmail"
-                            autocomplete="email"
+                            type="password"
+                            name="password"
+                            id="loginPassword"
+                            autocomplete="current-password"
                             required
-                            placeholder="correo@negocio.com"
-                            class="login-input"
+                            placeholder="••••••••"
+                            class="login-input login-input--password"
                         >
-                    </div>
-
-                    <div class="login-field">
-                        <label for="loginPassword" class="login-label">Contraseña</label>
-                        <div class="login-password-wrap">
-                            <input
-                                type="password"
-                                name="password"
-                                id="loginPassword"
-                                autocomplete="current-password"
-                                required
-                                placeholder="••••••••"
-                                class="login-input login-input--password"
-                            >
-                            <button
-                                type="button"
-                                class="login-toggle-pass js-toggle-password"
-                                data-target="loginPassword"
-                                aria-label="Mostrar u ocultar contraseña"
-                            >
-                                Ver
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="login-options">
-                        <label class="login-remember">
-                            <input type="checkbox" name="_remember_me" id="loginRemember" class="login-checkbox">
-                            <span>Recordar sesión</span>
-                        </label>
-                    </div>
-
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
-
-                    <button type="submit" class="login-submit" id="loginSubmitBtn" data-loading-text="Ingresando...">
-                        Iniciar sesión como empresa
-                    </button>
-                </form>
-
-                <p class="login-footer-text">
-                    ¿Aún no tienes cuenta de negocio?
-                    <a href="{{ path('app_register') }}" class="login-link">Registrar negocio</a>
-                </p>
-            </div>
-
-            <div
-                id="panelCliente"
-                role="tabpanel"
-                aria-labelledby="segBtnCliente"
-                data-segment-panel="cliente"
-                class="login-segment-panel {{ isCliente ? 'is-active' : '' }}"
-                {% if not isCliente %}hidden{% endif %}
-            >
-                {% for message in app.flashes('customer_login_error') %}
-                    <div class="login-alert login-alert--error" role="alert">
-                        {{ message }}
-                    </div>
-                {% endfor %}
-
-                <form method="post" action="{{ path('app_customer_lookup') }}" class="login-form js-submit-lock" id="customerLoginForm">
-                    <input type="hidden" name="_token" value="{{ csrf_token('customer_lookup') }}">
-                    <input type="hidden" name="origin" value="login">
-
-                    <div class="login-field">
-                        <label for="loginCustomerIdentifier" class="login-label">Correo electrónico o teléfono</label>
-                        <input
-                            type="text"
-                            name="identifier"
-                            id="loginCustomerIdentifier"
-                            value="{{ lastCustomerIdentifier }}"
-                            autocomplete="username"
-                            required
-                            placeholder="tu@correo.com o 5512345678"
-                            class="login-input"
+                        <button
+                            type="button"
+                            class="login-toggle-pass js-toggle-password"
+                            data-target="loginPassword"
+                            aria-label="Mostrar u ocultar contraseña"
                         >
+                            Ver
+                        </button>
                     </div>
+                </div>
 
-                    <div class="login-field">
-                        <label for="loginCustomerPassword" class="login-label">Contraseña</label>
-                        <div class="login-password-wrap">
-                            <input
-                                type="password"
-                                name="password"
-                                id="loginCustomerPassword"
-                                autocomplete="current-password"
-                                required
-                                placeholder="••••••••"
-                                class="login-input login-input--password"
-                            >
-                            <button
-                                type="button"
-                                class="login-toggle-pass js-toggle-password"
-                                data-target="loginCustomerPassword"
-                                aria-label="Mostrar u ocultar contraseña"
-                            >
-                                Ver
-                            </button>
-                        </div>
-                    </div>
+                <div class="login-options">
+                    <label class="login-remember">
+                        <input type="checkbox" name="_remember_me" id="loginRemember" class="login-checkbox">
+                        <span>Recordar sesión</span>
+                    </label>
+                </div>
 
-                    <button type="submit" class="login-submit login-submit--customer" data-loading-text="Ingresando...">
-                        Iniciar sesión y ver mis tarjetas
-                    </button>
-                </form>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
 
-                <p class="login-footer-text">
-                    ¿Primera vez en un negocio? Escanea su código QR en el local para registrarte.
-                </p>
-            </div>
+                <button type="submit" class="login-submit" id="loginSubmitBtn" data-loading-text="Ingresando...">
+                    Entrar
+                </button>
+            </form>
+
+            <p class="login-footer-text">
+                <a href="{{ path('app_business_reset_request') }}" class="login-link">¿Olvidaste tu contraseña de negocio?</a>
+                ·
+                <a href="{{ path('app_customer_reset_request') }}" class="login-link">¿Olvidaste tu contraseña de cliente?</a>
+            </p>
+
+            <p class="login-footer-text">
+                ¿Primera vez en un negocio? Escanea su código QR en el local para registrarte.
+            </p>
         </div>
     </main>
 </div>

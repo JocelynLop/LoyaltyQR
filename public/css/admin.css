@@ -1,0 +1,115 @@
+/*
+ * Estilos propios del panel admin (`/admin/*`), complementarios a `dashboard.css`
+ * (del que se reutilizan `.dash-topbar`, `.dash-table`, `.dash-panel`, `.dash-btn`,
+ * `.dash-pill`, `.dash-badge`, etc.). Aquí solo lo que el panel de negocios no tiene.
+ * Mobile-first, breakpoint de escritorio en 1024px (igual que el resto del proyecto).
+ */
+
+.dash-container--narrow {
+    max-width: 680px;
+}
+
+.dash-btn--danger {
+    background: var(--lq-danger-bg);
+    color: var(--lq-danger-text);
+    border: 1px solid var(--lq-danger-border);
+}
+
+.dash-btn--danger:hover {
+    background: #fee2e2;
+}
+
+.dash-pill--warning {
+    background: var(--lq-warning-bg);
+    border: 1px solid var(--lq-warning-border);
+    color: var(--lq-warning-text);
+}
+
+.admin-search-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.admin-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.admin-field-error {
+    color: var(--lq-danger-text);
+    font-size: 12px;
+}
+
+.admin-field-error:empty {
+    display: none;
+}
+
+.admin-field-help {
+    margin: 0;
+    color: var(--lq-text-muted);
+    font-size: 12px;
+}
+
+.admin-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: flex-end;
+}
+
+.admin-color-input {
+    width: 72px;
+    padding: 4px;
+    height: 40px;
+    cursor: pointer;
+}
+
+.admin-activation-link {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.admin-activation-url {
+    display: block;
+    background: var(--lq-bg-subtle);
+    border: 1px solid var(--lq-border-color);
+    border-radius: var(--lq-radius-sm);
+    padding: 12px 14px;
+    font-size: 13px;
+    word-break: break-all;
+    color: var(--lq-text-primary);
+}
+
+.admin-notes-textarea {
+    resize: vertical;
+    font-family: inherit;
+}
+
+.admin-danger-zone {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+@media (min-width: 1024px) {
+    .admin-search-form {
+        flex-direction: row;
+        align-items: flex-end;
+    }
+
+    .admin-search-form .dash-field {
+        flex: 1 1 auto;
+    }
+
+    .admin-activation-link {
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .admin-activation-url {
+        flex: 1 1 auto;
+    }
+}

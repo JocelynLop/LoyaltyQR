@@ -75,11 +75,13 @@
                 <div class="dash-programs-grid">
                     {% for program in programs %}
                         {% set qr = programQrs[program.id] ?? null %}
-                        <article class="dash-program-card">
+                        <article class="dash-program-card {{ not program.active ? 'dash-program-card--archived' : '' }}">
                             <div>
                                 <div class="dash-program-top">
                                     <h2 class="dash-program-title lq-font-display">{{ program.title }}</h2>
-                                    <span class="dash-badge dash-badge--active">Activo</span>
+                                    <span class="dash-badge {{ program.active ? 'dash-badge--active' : 'dash-badge--inactive' }}">
+                                        {{ program.active ? 'Activo' : 'Archivado' }}
+                                    </span>
                                 </div>
                                 <p class="dash-program-desc">{{ program.rewardDescription }}</p>
                             </div>
@@ -136,6 +138,23 @@
                                 </div>
                                 <span class="dash-pill">Meta: {{ program.requiredStamps }} sellos</span>
                             </div>
+
+                            <div class="dash-program-manage">
+                                <a href="{{ path('app_program_edit', {id: program.id}) }}" class="dash-mini-btn dash-mini-btn--ghost">
+                                    Editar
+                                </a>
+                                <form
+                                    method="post"
+                                    action="{{ path('app_program_archive', {id: program.id}) }}"
+                                    class="dash-inline-form"
+                                    {% if program.active %}onsubmit="return confirm('¿Archivar \'{{ program.title|e('js') }}\'? Dejará de ser accesible desde su QR público, pero conserva su historial y tarjetas.');"{% endif %}
+                                >
+                                    <input type="hidden" name="_token" value="{{ csrf_token('program_archive_' ~ program.id) }}">
+                                    <button type="submit" class="dash-mini-btn {{ program.active ? 'dash-mini-btn--danger' : 'dash-mini-btn--ghost' }}">
+                                        {{ program.active ? 'Archivar' : 'Reactivar' }}
+                                    </button>
+                                </form>
+                            </div>
                         </article>
                     {% endfor %}
                 </div>
@@ -166,12 +185,25 @@
                 </a>
             </div>
 
+            <div class="dash-cards-toolbar">
+                <input
+                    type="search"
+                    id="dashCardsSearch"
+                    class="dash-input"
+                    placeholder="Buscar por nombre, correo, teléfono o programa..."
+                    autocomplete="off"
+                >
+                <span id="dashCardsSearchCount" class="dash-cards-search-count"></span>
+            </div>
+
             <div id="dashCardsLiveContainer">
                 {% include 'business/_cards_table.html.twig' with {
                     cards: cards,
                     stampedTodayMap: stampedTodayMap
                 } %}
             </div>
+
+            <div id="dashCardsPagination" class="dash-pagination"></div>
         </section>
     </main>
 </div>

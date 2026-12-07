@@ -1,0 +1,68 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Alta de negocio por el admin (`/admin/negocios/nuevo` — `AdminBusinessController::new`).
+    Renderiza `AdminBusinessType`. Al guardar, el controller genera un enlace de
+    activación y redirige a `business_created.html.twig` (no hay vista de éxito aquí).
+#}
+
+{% block title %}Nuevo negocio — Panel admin{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261206">
+{% endblock %}
+
+{% block body %}
+<div class="dash-page">
+    {% include 'admin/_topbar.html.twig' %}
+
+    <main class="dash-container dash-container--narrow">
+        <div class="dash-section-head">
+            <h1 class="dash-section-title lq-font-display">Nuevo negocio</h1>
+            <p class="dash-section-sub">Al guardar se genera un enlace de activación de un solo uso para que el dueño fije su propia contraseña.</p>
+        </div>
+
+        <section class="dash-panel">
+            {{ form_start(form, { attr: { class: 'admin-form', novalidate: 'novalidate' } }) }}
+                <div class="dash-field">
+                    {{ form_label(form.businessName, null, { label_attr: { class: 'dash-label' } }) }}
+                    {{ form_widget(form.businessName, { attr: { class: 'dash-input', placeholder: 'Ej. Café Central' } }) }}
+                    <div class="admin-field-error">{{ form_errors(form.businessName) }}</div>
+                </div>
+
+                <div class="dash-field">
+                    {{ form_label(form.email, null, { label_attr: { class: 'dash-label' } }) }}
+                    {{ form_widget(form.email, { attr: { class: 'dash-input', placeholder: 'contacto@negocio.com' } }) }}
+                    <div class="admin-field-error">{{ form_errors(form.email) }}</div>
+                </div>
+
+                <div class="dash-field">
+                    {{ form_label(form.primaryColor, null, { label_attr: { class: 'dash-label' } }) }}
+                    {{ form_widget(form.primaryColor, { attr: { class: 'dash-input admin-color-input' } }) }}
+                    <div class="admin-field-error">{{ form_errors(form.primaryColor) }}</div>
+                </div>
+
+                <div class="dash-field">
+                    {{ form_label(form.programLimit, null, { label_attr: { class: 'dash-label' } }) }}
+                    {{ form_widget(form.programLimit, { attr: { class: 'dash-input', placeholder: 'Sin límite' } }) }}
+                    <p class="admin-field-help">{{ form.programLimit.vars.help }}</p>
+                    <div class="admin-field-error">{{ form_errors(form.programLimit) }}</div>
+                </div>
+
+                <div class="dash-field">
+                    {{ form_label(form.subscriptionExpiresAt, null, { label_attr: { class: 'dash-label' } }) }}
+                    {{ form_widget(form.subscriptionExpiresAt, { attr: { class: 'dash-input' } }) }}
+                    <p class="admin-field-help">{{ form.subscriptionExpiresAt.vars.help }}</p>
+                    <div class="admin-field-error">{{ form_errors(form.subscriptionExpiresAt) }}</div>
+                </div>
+
+                <div class="admin-form-actions">
+                    <a href="{{ path('app_admin_dashboard') }}" class="dash-btn dash-btn--ghost">Cancelar</a>
+                    <button type="submit" class="dash-btn dash-btn--primary">Crear negocio y generar enlace</button>
+                </div>
+            {{ form_end(form) }}
+        </section>
+    </main>
+</div>
+{% endblock %}

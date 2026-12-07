@@ -73,4 +73,23 @@ class CustomerRepository extends ServiceEntityRepository
             ->getQuery()
             ->getResult();
     }
+
+    /**
+     * Busca todas las cuentas de cliente (potencialmente en distintos negocios) que
+     * comparten el hash de un mismo token de restablecimiento de contraseña vigente.
+     *
+     * @return Customer[]
+     */
+    public function findAllByValidResetTokenHash(string $hash): array
+    {
+        return $this->createQueryBuilder('c')
+            ->innerJoin('c.business', 'b')
+            ->addSelect('b')
+            ->andWhere('c.resetTokenHash = :hash')
+            ->andWhere('c.resetTokenExpiresAt > :now')
+            ->setParameter('hash', $hash)
+            ->setParameter('now', new \DateTimeImmutable())
+            ->getQuery()
+            ->getResult();
+    }
 }

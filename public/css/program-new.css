@@ -9,11 +9,25 @@
     align-items: center;
     justify-content: center;
     padding: 24px 16px;
+    background:
+        radial-gradient(circle at top right, color-mix(in srgb, var(--lq-brand-color) 8%, transparent), transparent 45%),
+        var(--lq-bg-page);
+}
+
+.prog-layout {
+    width: 100%;
+    max-width: 500px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.prog-tips {
+    display: none;
 }
 
 .prog-card {
     width: 100%;
-    max-width: 500px;
     background: var(--lq-bg-surface);
     border: 1px solid var(--lq-border-color);
     border-radius: var(--lq-radius-lg);
@@ -182,5 +196,68 @@
     .prog-actions {
         flex-direction: row;
         justify-content: flex-end;
+    }
+}
+
+@media (min-width: 1024px) {
+    .prog-layout {
+        max-width: 880px;
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 40px;
+    }
+
+    .prog-tips {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        flex: 0 0 280px;
+        position: sticky;
+        top: 60px;
+        padding-top: 8px;
+    }
+
+    .prog-tips-title {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 700;
+        color: var(--lq-text-primary);
+    }
+
+    .prog-tips-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+    }
+
+    .prog-tip {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--lq-text-secondary);
+    }
+
+    .prog-tip-icon {
+        flex-shrink: 0;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--lq-brand-color) 12%, white);
+        color: var(--lq-brand-color);
+        font-size: 11px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .prog-card {
+        flex: 1;
+        padding: 36px 34px;
     }
 }

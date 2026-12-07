@@ -11,41 +11,27 @@ use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
 /**
  * Controlador de autenticación dedicado (`/login` y `/logout`).
  *
- * Renderiza la pantalla dividida de inicio de sesión (Empresa y Cliente) y define
- * el punto de cierre de sesión interceptado automáticamente por Symfony Security.
+ * Renderiza el formulario unificado de inicio de sesión (un solo campo identificador +
+ * contraseña, sin distinguir Empresa/Cliente de antemano; ver `BusinessAuthenticator`)
+ * y define el punto de cierre de sesión interceptado automáticamente por Symfony Security.
  */
 class SecurityController extends AbstractController
 {
     /**
-     * Muestra el formulario de inicio de sesión (Empresa / Cliente) y gestiona errores previos.
-     * Los envíos POST de empresa son interceptados por `BusinessAuthenticator`.
+     * Muestra el formulario unificado de inicio de sesión y gestiona errores previos.
+     * Todos los envíos POST son interceptados por `BusinessAuthenticator`.
      */
     #[Route(path: '/login', name: 'app_login')]
     public function login(Request $request, AuthenticationUtils $authenticationUtils): Response
     {
         $error = $authenticationUtils->getLastAuthenticationError();
         $lastUsername = $authenticationUtils->getLastUsername();
-        $session = $request->getSession();
 
-        // Conserva el último identificador en caso de fallo previo y limpia sesiones de cliente.
-        $lastCustomerIdentifier = (string) $session->get('lq_customer_last_identifier', '');
-        CustomerPortalController::clearCustomerSessions($session);
-
-        // Selecciona la pestaña inicial respetando errores de empresa o el parámetro `?tab=`.
-        $requestedTab = $request->query->getString('tab', '');
-        if ($error !== null) {
-            $activeSegment = 'empresa';
-        } elseif ($requestedTab === 'cliente' || $requestedTab === 'empresa') {
-            $activeSegment = $requestedTab;
-        } else {
-            $activeSegment = 'empresa';
-        }
+        CustomerPortalController::clearCustomerSessions($request->getSession());
 
         $response = $this->render('security/login.html.twig', [
             'last_username' => $lastUsername,
             'error' => $error,
-            'activeSegment' => $activeSegment,
-            'lastCustomerIdentifier' => $lastCustomerIdentifier,
         ]);
         $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
 
@@ -59,5 +45,15 @@ class SecurityController extends AbstractController
     public function logout(): void
     {
         throw new \LogicException('This method can be blank - it will be intercepted by the logout key on your firewall.');
+    }
+
+    /**
+     * Página pública a la que `BusinessAccessSubscriber` y `BusinessUserChecker` redirigen
+     * cuando un negocio está suspendido o su suscripción venció.
+     */
+    #[Route(path: '/negocio/suspendido', name: 'app_business_suspended')]
+    public function businessSuspended(): Response
+    {
+        return $this->render('business/suspended.html.twig');
     }
 }

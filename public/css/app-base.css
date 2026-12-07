@@ -15,6 +15,9 @@
     --lq-danger-bg: #fef2f2;
     --lq-danger-border: #fecaca;
     --lq-danger-text: #b91c1c;
+    --lq-warning-bg: #fffbeb;
+    --lq-warning-border: #fde68a;
+    --lq-warning-text: #92400e;
     --lq-radius-sm: 8px;
     --lq-radius-md: 12px;
     --lq-radius-lg: 18px;
@@ -52,6 +55,51 @@ video {
 
 .lq-font-display {
     font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+}
+
+.lq-status-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
+}
+
+.lq-status-card {
+    max-width: 420px;
+    width: 100%;
+    background: var(--lq-bg-surface);
+    border: 1px solid var(--lq-border-color);
+    border-radius: var(--lq-radius-lg);
+    box-shadow: var(--lq-shadow-card);
+    padding: 36px 28px;
+}
+
+.lq-status-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--lq-danger-bg);
+    border: 1px solid var(--lq-danger-border);
+    color: var(--lq-danger-text);
+    font-size: 22px;
+    margin-bottom: 16px;
+}
+
+.lq-status-title {
+    font-size: 19px;
+    margin: 0 0 8px;
+}
+
+.lq-status-text {
+    color: var(--lq-text-secondary);
+    font-size: 14px;
+    line-height: 1.6;
+    margin: 0;
 }
 
 .lq-sr-only {
