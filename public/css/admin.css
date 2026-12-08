@@ -16,7 +16,7 @@
 }
 
 .dash-btn--danger:hover {
-    background: #fee2e2;
+    background: var(--lq-danger-border);
 }
 
 .dash-pill--warning {
@@ -57,13 +57,6 @@
     flex-wrap: wrap;
     gap: 10px;
     justify-content: flex-end;
-}
-
-.admin-color-input {
-    width: 72px;
-    padding: 4px;
-    height: 40px;
-    cursor: pointer;
 }
 
 .admin-activation-link {

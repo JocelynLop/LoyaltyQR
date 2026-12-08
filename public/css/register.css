@@ -176,8 +176,8 @@
     padding: 12px 16px;
     font-size: 14px;
     font-weight: 600;
-    color: #ffffff;
-    background: #0f172a;
+    color: var(--lq-text-inverse);
+    background: var(--lq-brand-color);
     border: 0;
     border-radius: var(--lq-radius-md);
     cursor: pointer;

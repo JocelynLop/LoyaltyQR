@@ -129,7 +129,7 @@
 
 .prog-btn--save {
     background: var(--lq-brand-color);
-    color: #ffffff;
+    color: var(--lq-text-inverse);
 }
 
 .prog-flash {
@@ -172,7 +172,7 @@
 
 .prog-rule-input:checked + .prog-rule-box {
     border-color: var(--lq-brand-color);
-    background: #ffffff;
+    background: var(--lq-bg-surface);
 }
 
 .prog-rule-title {

@@ -1,0 +1,11 @@
+{#
+    Control de modo oscuro reutilizable (ver `.theme-switch` en `app-base.css` y el
+    manejador `[data-theme-toggle]` en `app-base.js`). El estado inicial real lo decide
+    el script anti-flash de `base.html.twig`; el `checked` de abajo es solo un fallback
+    para navegadores sin JS.
+#}
+<label class="theme-switch">
+    <input type="checkbox" data-theme-toggle class="theme-switch-input">
+    <span class="theme-switch-track"><span class="theme-switch-thumb"></span></span>
+    <span>Modo oscuro</span>
+</label>
