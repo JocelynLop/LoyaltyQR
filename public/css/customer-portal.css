@@ -282,9 +282,9 @@
 }
 
 .cust-alert--success {
-    background: #ecfdf5;
-    border: 1px solid #a7f3d0;
-    color: #065f46;
+    background: var(--lq-success-bg);
+    border: 1px solid var(--lq-success-border);
+    color: var(--lq-success-text);
 }
 
 .biz-scan-bar {
@@ -426,7 +426,7 @@
 
 .cust-footer-links {
     padding-top: 12px;
-    border-top: 1px solid #f1f5f9;
+    border-top: 1px solid var(--lq-border-subtle);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -452,6 +452,11 @@
 
 .cust-lookup-header {
     padding: 8px 4px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
 }
 
 .cust-lookup-brand {
@@ -482,7 +487,7 @@
     padding: 28px 16px;
     text-align: center;
     background: var(--lq-bg-subtle);
-    border: 1px dashed #cbd5e1;
+    border: 1px dashed var(--lq-border-color);
     border-radius: var(--lq-radius-md);
 }
 
@@ -542,7 +547,7 @@
     object-fit: cover;
     flex-shrink: 0;
     border: 1px solid var(--lq-border-color);
-    background: #ffffff;
+    background: var(--lq-bg-surface);
 }
 
 .cust-mini-badge {
@@ -612,7 +617,7 @@
 
 .cust-progress-track {
     height: 8px;
-    background: #e2e8f0;
+    background: var(--lq-border-color);
     border-radius: 999px;
     overflow: hidden;
 }
@@ -766,15 +771,15 @@
     font-weight: 600;
     padding: 4px 10px;
     border-radius: 999px;
-    background: #f1f5f9;
+    background: var(--lq-bg-subtle);
     color: var(--lq-text-primary);
     white-space: nowrap;
 }
 
 .stamps-status.is-ready {
-    background: #ecfdf5;
-    color: #047857;
-    border: 1px solid #a7f3d0;
+    background: var(--lq-success-bg);
+    color: var(--lq-success-text);
+    border: 1px solid var(--lq-success-border);
 }
 
 .stamps-grid {
@@ -786,7 +791,7 @@
 .stamp-slot {
     aspect-ratio: 1;
     border-radius: 999px;
-    border: 2px dashed #cbd5e1;
+    border: 2px dashed var(--lq-border-color);
     background: var(--lq-bg-subtle);
     color: var(--lq-text-muted);
     font-size: 13px;
@@ -885,7 +890,7 @@
     font-weight: 600;
     padding: 6px 10px;
     border-radius: 999px;
-    background: #ffffff;
+    background: var(--lq-bg-surface);
     border: 1px solid var(--lq-border-color);
     color: var(--lq-text-secondary);
     overflow-wrap: anywhere;
@@ -910,7 +915,7 @@
     justify-content: center;
     max-width: 100%;
     border: 1px solid var(--lq-border-color);
-    background: #ffffff;
+    background: var(--lq-bg-surface);
     color: var(--lq-brand-color);
     font-size: 12px;
     font-weight: 600;
@@ -954,7 +959,7 @@
     padding: 7px 12px;
     border-radius: var(--lq-radius-sm);
     border: 1px solid var(--lq-border-color);
-    background: #ffffff;
+    background: var(--lq-bg-surface);
     color: var(--lq-text-primary);
     font-size: 12px;
     font-weight: 600;
@@ -965,8 +970,8 @@
 }
 
 .cust-logout-btn:hover {
-    background: #f1f5f9;
-    border-color: #cbd5e1;
+    background: var(--lq-bg-subtle);
+    border-color: var(--lq-border-color);
 }
 
 .card-history {
@@ -1019,7 +1024,7 @@
 }
 
 .card-history-delta.is-positive {
-    color: #059669;
+    color: var(--lq-success-text);
 }
 
 .card-history-delta.is-negative {
@@ -1115,7 +1120,7 @@
     border-radius: var(--lq-radius-md);
     border: 1px solid var(--lq-border-color);
     border-left: 4px solid var(--lq-brand-color);
-    background: #ffffff;
+    background: var(--lq-bg-surface);
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -1169,15 +1174,15 @@
     font-weight: 600;
     padding: 3px 9px;
     border-radius: 999px;
-    background: #f1f5f9;
+    background: var(--lq-bg-subtle);
     color: var(--lq-text-secondary);
     white-space: nowrap;
 }
 
 .cust-mini-status.is-ready {
-    background: #ecfdf5;
-    color: #047857;
-    border: 1px solid #a7f3d0;
+    background: var(--lq-success-bg);
+    color: var(--lq-success-text);
+    border: 1px solid var(--lq-success-border);
 }
 
 .cust-progress-note {
@@ -1358,7 +1363,8 @@
     }
 
     .cust-page--card .cust-shell > .cust-alert,
-    .cust-page--card .cust-shell > .biz-scan-bar {
+    .cust-page--card .cust-shell > .biz-scan-bar,
+    .cust-page--card .cust-shell > .cust-back-row {
         grid-column: 1 / -1;
     }
 
@@ -1374,5 +1380,61 @@
 
     .cust-shell--wide .cust-cards-grid {
         grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+/* F6 — botón único "Volver" y QR grande de la tarjeta digital */
+.cust-back-row {
+    display: flex;
+}
+
+.cust-back-link {
+    font-weight: 600;
+}
+
+.card-qr-panel--lg {
+    flex-direction: column;
+    text-align: center;
+    padding: 20px 16px 24px;
+}
+
+.card-qr-frame--lg {
+    width: 220px;
+    height: 220px;
+}
+
+.card-qr-panel--lg .card-qr-text {
+    align-items: center;
+}
+
+.card-history-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.card-history-head .card-history-title {
+    margin: 0;
+}
+
+@media (min-width: 520px) {
+    /* La variante `--lg` ignora el layout horizontal normal: el QR se queda grande y centrado */
+    .card-qr-panel--lg {
+        flex-direction: column !important;
+        align-items: center;
+        text-align: center !important;
+    }
+
+    .card-qr-frame--lg {
+        width: 220px !important;
+        height: 220px !important;
+    }
+}
+
+@media (min-width: 640px) {
+    .card-qr-frame--lg {
+        width: 260px;
+        height: 260px;
     }
 }

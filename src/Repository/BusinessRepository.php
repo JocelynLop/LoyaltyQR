@@ -39,7 +39,23 @@ class BusinessRepository extends ServiceEntityRepository implements PasswordUpgr
         $this->getEntityManager()->flush();
     }
 
-    /** Busca un negocio por correo sin distinguir mayúsculas/minúsculas. */
+    /** Busca un negocio por usuario (identificador de login) sin distinguir mayúsculas/minúsculas. */
+    public function findOneByUsernameCaseInsensitive(string $username): ?Business
+    {
+        $clean = trim($username);
+        if ($clean === '') {
+            return null;
+        }
+
+        return $this->createQueryBuilder('b')
+            ->andWhere('LOWER(b.username) = :username')
+            ->setParameter('username', mb_strtolower($clean))
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    /** Busca un negocio por correo de contacto sin distinguir mayúsculas/minúsculas (admin, búsquedas). */
     public function findOneByEmailCaseInsensitive(string $email): ?Business
     {
         $clean = trim($email);
@@ -54,42 +70,4 @@ class BusinessRepository extends ServiceEntityRepository implements PasswordUpgr
             ->getQuery()
             ->getOneOrNullResult();
     }
-
-    /** Busca un negocio por el hash de un token de restablecimiento de contraseña vigente. */
-    public function findOneByValidResetTokenHash(string $hash): ?Business
-    {
-        return $this->createQueryBuilder('b')
-            ->andWhere('b.resetTokenHash = :hash')
-            ->andWhere('b.resetTokenExpiresAt > :now')
-            ->setParameter('hash', $hash)
-            ->setParameter('now', new \DateTimeImmutable())
-            ->setMaxResults(1)
-            ->getQuery()
-            ->getOneOrNullResult();
-    }
-
-//    /**
-//     * @return Business[] Returns an array of Business objects
-//     */
-//    public function findByExampleField($value): array
-//    {
-//        return $this->createQueryBuilder('b')
-//            ->andWhere('b.exampleField = :val')
-//            ->setParameter('val', $value)
-//            ->orderBy('b.id', 'ASC')
-//            ->setMaxResults(10)
-//            ->getQuery()
-//            ->getResult()
-//        ;
-//    }
-
-//    public function findOneBySomeField($value): ?Business
-//    {
-//        return $this->createQueryBuilder('b')
-//            ->andWhere('b.exampleField = :val')
-//            ->setParameter('val', $value)
-//            ->getQuery()
-//            ->getOneOrNullResult()
-//        ;
-//    }
 }

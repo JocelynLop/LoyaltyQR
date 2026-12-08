@@ -23,7 +23,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * - Alternar la regla de frecuencia diaria (ilimitados vs 1 sello/día) (`/program/{id}/toggle-stamp-rule`).
  * - Descargar el código QR público del programa en PNG de alta resolución (`/program/{id}/qr/download`).
  */
-#[IsGranted('ROLE_USER')]
+#[IsGranted('ROLE_BUSINESS')]
 #[Route('/program')]
 class RewardProgramController extends AbstractController
 {

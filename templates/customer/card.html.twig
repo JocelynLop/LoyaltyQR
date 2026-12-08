@@ -2,19 +2,23 @@
 
 {#
     Tarjeta digital individual del cliente (`/tarjeta/{cardToken}` — `CustomerPortalController::showCard`).
-    Características principales:
+    Características principales (rediseño F6):
     - Si quien la abre está autenticado como dueño del negocio (`isBusinessOwner`), despliega arriba
       la barra "Modo negocio (escaneo)" para sumar +1 sello o cobrar el premio directo desde la cámara.
     - Renderiza la tarjeta hero y cuadrícula de sellos respetando `cardStyle`, `stampIcon` y `stampShape`.
-    - Muestra el QR único de la tarjeta (incrusta `?r={rewardToken}` solo cuando la meta está completa)
-      y avisa si un código de premio viejo ya fue cobrado (`rewardCodeStatus == 'already_claimed'`).
-    - Lista los últimos 10 movimientos y ofrece enlaces de navegación segura (`backUrl`, portal del negocio y global).
+    - QR grande y visible (incrusta `?r={rewardToken}` solo cuando la meta está completa) y avisa si
+      un código de premio viejo ya fue cobrado (`rewardCodeStatus == 'already_claimed'`).
+    - Últimos 5 movimientos + botón "Ver todo" (`hasMoreHistory`) hacia el historial paginado
+      (`app_customer_card_history`).
+    - Un único botón "Volver" arriba, calculado por el controlador (`backUrl`): panel del negocio
+      si es el dueño escaneando, o "Mis tarjetas" si es el cliente. Sin enlaces a otros establecimientos.
 #}
 
 {% block title %}{{ business.businessName }} — Mi Tarjeta{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261205">
+    {% include 'customer/_pwa_head.html.twig' %}
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261207">
 {% endblock %}
 
 {% block body %}
@@ -30,6 +34,10 @@
 
 <div class="cust-page cust-page--card">
     <div class="cust-shell">
+        <div class="cust-back-row">
+            <a href="{{ backUrl }}" class="cust-link cust-back-link">← Volver</a>
+        </div>
+
         {% for label, messages in app.flashes %}
             {% for message in messages %}
                 <div class="cust-alert cust-alert--{{ label == 'error' ? 'error' : 'success' }}" role="status">
@@ -84,9 +92,6 @@
                             </button>
                         </form>
                     {% endif %}
-                    <a href="{{ path('app_business_dashboard') }}" class="biz-scan-btn biz-scan-btn--ghost">
-                        Ir al panel
-                    </a>
                 </div>
             </section>
         {% endif %}
@@ -132,6 +137,31 @@
         </article>
 
         <section class="cust-card">
+            <div class="card-qr-panel card-qr-panel--lg">
+                <div class="card-qr-frame card-qr-frame--lg">
+                    <img src="{{ cardQrSvg }}" alt="Código QR de tu tarjeta" class="card-qr-img">
+                </div>
+                <div class="card-qr-text">
+                    <h4 class="card-qr-title lq-font-display">
+                        {{ readyToRedeem ? 'QR único de recompensa' : 'Tu código de tarjeta' }}
+                    </h4>
+                    <p class="card-qr-desc">
+                        {% if readyToRedeem %}
+                            Muestra este QR en <strong>{{ business.businessName }}</strong> para cobrar tu premio. Una vez escaneado y canjeado, este código quedará invalidado.
+                        {% else %}
+                            Muestra esta pantalla en <strong>{{ business.businessName }}</strong> cuando realices tu visita para sumar sellos.
+                        {% endif %}
+                    </p>
+                    <button
+                        type="button"
+                        class="card-copy-btn js-copy-card-link"
+                        data-url="{{ cardDirectUrl }}"
+                    >
+                        Copiar enlace de mi tarjeta
+                    </button>
+                </div>
+            </div>
+
             <div class="stamps-header">
                 <div>
                     <h3 class="stamps-title lq-font-display">Tu progreso de sellos</h3>
@@ -165,37 +195,16 @@
                 {% endfor %}
             </div>
 
-            <div class="card-qr-panel">
-                <div class="card-qr-frame">
-                    <img src="{{ cardQrSvg }}" alt="Código QR de tu tarjeta" class="card-qr-img">
-                </div>
-                <div class="card-qr-text">
-                    <h4 class="card-qr-title lq-font-display">
-                        {{ readyToRedeem ? 'QR único de recompensa' : 'Tu código de tarjeta' }}
-                    </h4>
-                    <p class="card-qr-desc">
-                        {% if readyToRedeem %}
-                            Muestra este QR en <strong>{{ business.businessName }}</strong> para cobrar tu premio. Una vez escaneado y canjeado, este código quedará invalidado.
-                        {% else %}
-                            Muestra esta pantalla en <strong>{{ business.businessName }}</strong> cuando realices tu visita para sumar sellos.
-                        {% endif %}
-                    </p>
-                    <div class="card-token-actions">
-                        <span class="card-token-pill">{{ customer.email }}</span>
-                        <button
-                            type="button"
-                            class="card-copy-btn js-copy-card-link"
-                            data-url="{{ cardDirectUrl }}"
-                        >
-                            Copiar enlace de mi tarjeta
-                        </button>
-                    </div>
-                </div>
-            </div>
-
             {% if transactions is not empty %}
                 <div class="card-history">
-                    <h4 class="card-history-title lq-font-display">Movimientos recientes</h4>
+                    <div class="card-history-head">
+                        <h4 class="card-history-title lq-font-display">Movimientos recientes</h4>
+                        {% if hasMoreHistory %}
+                            <a href="{{ path('app_customer_card_history', {cardToken: card.cardToken}) }}" class="cust-link">
+                                Ver todo →
+                            </a>
+                        {% endif %}
+                    </div>
                     <ul class="card-history-list">
                         {% for tx in transactions %}
                             <li class="card-history-item">
@@ -211,20 +220,6 @@
                     </ul>
                 </div>
             {% endif %}
-
-            <div class="cust-footer-links">
-                <a href="{{ backUrl }}" class="cust-link">
-                    ← {{ backLabel }}
-                </a>
-                <div class="cust-footer-links-right">
-                    <a href="{{ path('app_business_customer_portal', {id: business.id, back: currentPath}) }}" class="cust-link">
-                        Mis tarjetas en {{ business.businessName }}
-                    </a>
-                    <a href="{{ path('app_customer_lookup', {back: currentPath}) }}" class="cust-link">
-                        Consultar en otro establecimiento
-                    </a>
-                </div>
-            </div>
         </section>
     </div>
 </div>
@@ -232,4 +227,5 @@
 
 {% block page_javascripts %}
     <script src="{{ asset('js/customer-portal.js') }}"></script>
+    {% include 'customer/_pwa_register.html.twig' %}
 {% endblock %}

@@ -1,18 +1,21 @@
 {% extends 'base.html.twig' %}
 
 {#
-    Portal público de registro y acceso a un programa (`/p/{token}` — `CustomerPortalController::programPortal`).
-    Es la página destino cuando un cliente escanea el código QR impreso del establecimiento.
-    - Banner superior con identidad del negocio, título del programa, premio y meta de sellos.
-    - Dos pestañas manejadas por `public/js/customer-portal.js`:
-      1. `Registrarme` (`mode="register"`): alta de cliente + creación de contraseña + emisión de tarjeta.
-      2. `Ya tengo tarjeta` (`mode="lookup"`): login con correo/teléfono y contraseña dentro del negocio.
+    Portal público de registro/acceso a un programa (`/p/{token}` — `CustomerPortalController::programPortal`).
+    Es la página destino al escanear el QR impreso del establecimiento.
+    Desde F3 no hay pestañas ni contraseña: un único formulario identificado por WhatsApp
+    (identidad global del cliente). Si el teléfono ya existe se reutiliza esa cuenta y solo
+    se emite la tarjeta del programa si hacía falta; si ya hay sesión de cliente activa
+    (dispositivo recordado), el controlador ni siquiera llega a renderizar esta vista.
+    Los campos opcionales (correo, sexo, fecha de nacimiento) solo se muestran según la
+    configuración del negocio (`askEmail`/`askSex`/`askBirthdate`: off|optional|required).
 #}
 
 {% block title %}{{ program.title }} — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261205">
+    {% include 'customer/_pwa_head.html.twig' %}
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261207">
 {% endblock %}
 
 {% block body %}
@@ -50,28 +53,10 @@
         </section>
 
         <section class="cust-card">
-            <div class="cust-tabs" role="tablist" aria-label="Opciones de cliente">
-                <button
-                    type="button"
-                    role="tab"
-                    id="tabRegister"
-                    aria-selected="{{ activeTab == 'register' ? 'true' : 'false' }}"
-                    data-tab="register"
-                    class="cust-tab {{ activeTab == 'register' ? 'is-active' : '' }}"
-                >
-                    Registrarme
-                </button>
-                <button
-                    type="button"
-                    role="tab"
-                    id="tabLookup"
-                    aria-selected="{{ activeTab == 'lookup' ? 'true' : 'false' }}"
-                    data-tab="lookup"
-                    class="cust-tab {{ activeTab == 'lookup' ? 'is-active' : '' }}"
-                >
-                    Ya tengo tarjeta
-                </button>
-            </div>
+            <p class="cust-panel-intro">
+                Obtén tu tarjeta digital en segundos para acumular sellos en <strong>{{ business.businessName }}</strong>.
+                Si ya tienes cuenta con este WhatsApp, solo se abrirá tu tarjeta.
+            </p>
 
             {% if error %}
                 <div class="cust-alert cust-alert--error" role="alert">
@@ -79,50 +64,41 @@
                 </div>
             {% endif %}
 
-            <div
-                id="panelRegister"
-                role="tabpanel"
-                aria-labelledby="tabRegister"
-                class="cust-panel {{ activeTab == 'register' ? 'is-active' : '' }}"
-            >
-                <p class="cust-panel-intro">
-                    Crea tu tarjeta digital en segundos para acumular sellos en <strong>{{ business.businessName }}</strong>. Protege tu cuenta con una contraseña.
-                </p>
+            <form method="post" class="cust-form">
+                <input type="hidden" name="_token" value="{{ csrf_token('customer_portal_' ~ program.qrToken) }}">
 
-                <form method="post" class="cust-form">
-                    <input type="hidden" name="_token" value="{{ csrf_token('customer_portal_' ~ program.qrToken) }}">
-                    <input type="hidden" name="mode" value="register">
+                <div class="cust-field">
+                    <label for="custName" class="cust-label">Nombre completo</label>
+                    <input
+                        type="text"
+                        id="custName"
+                        name="name"
+                        value="{{ formData.name }}"
+                        placeholder="Ej. María López"
+                        autocomplete="name"
+                        required
+                        class="cust-input"
+                    >
+                </div>
 
+                <div class="cust-field">
+                    <label for="custPhone" class="cust-label">WhatsApp</label>
+                    <input
+                        type="tel"
+                        id="custPhone"
+                        name="phone"
+                        value="{{ formData.phone }}"
+                        placeholder="Ej. 5512345678"
+                        autocomplete="tel"
+                        required
+                        class="cust-input"
+                    >
+                    <span class="cust-field-hint">Es tu identificador único: úsalo siempre para acceder a todas tus tarjetas.</span>
+                </div>
+
+                {% if business.askEmail != 'off' %}
                     <div class="cust-field">
-                        <label for="custName" class="cust-label">Nombre completo</label>
-                        <input
-                            type="text"
-                            id="custName"
-                            name="name"
-                            value="{{ formData.name }}"
-                            placeholder="Ej. María López"
-                            autocomplete="name"
-                            required
-                            class="cust-input"
-                        >
-                    </div>
-
-                    <div class="cust-field">
-                        <label for="custPhone" class="cust-label">Teléfono</label>
-                        <input
-                            type="tel"
-                            id="custPhone"
-                            name="phone"
-                            value="{{ formData.phone }}"
-                            placeholder="Ej. 5512345678"
-                            autocomplete="tel"
-                            required
-                            class="cust-input"
-                        >
-                    </div>
-
-                    <div class="cust-field">
-                        <label for="custEmail" class="cust-label">Correo electrónico</label>
+                        <label for="custEmail" class="cust-label">Correo electrónico{{ business.askEmail == 'optional' ? ' (opcional)' : '' }}</label>
                         <input
                             type="email"
                             id="custEmail"
@@ -130,137 +106,57 @@
                             value="{{ formData.email }}"
                             placeholder="tu@correo.com"
                             autocomplete="email"
-                            required
+                            {{ business.askEmail == 'required' ? 'required' : '' }}
                             class="cust-input"
                         >
                     </div>
+                {% endif %}
 
+                {% if business.askSex != 'off' %}
                     <div class="cust-field">
-                        <label for="custPassword" class="cust-label">Contraseña</label>
-                        <div class="cust-password-wrap">
-                            <input
-                                type="password"
-                                id="custPassword"
-                                name="password"
-                                minlength="6"
-                                autocomplete="new-password"
-                                placeholder="Mínimo 6 caracteres"
-                                required
-                                class="cust-input cust-input--password"
-                            >
-                            <button
-                                type="button"
-                                class="cust-toggle-pass js-toggle-password"
-                                data-target="custPassword"
-                                aria-label="Mostrar u ocultar contraseña"
-                            >
-                                Ver
-                            </button>
+                        <label for="custSex" class="cust-label">Sexo{{ business.askSex == 'optional' ? ' (opcional)' : '' }}</label>
+                        <select id="custSex" name="sex" class="cust-input" {{ business.askSex == 'required' ? 'required' : '' }}>
+                            <option value="" {{ formData.sex == '' ? 'selected' : '' }}>Prefiero no decirlo</option>
+                            <option value="F" {{ formData.sex == 'F' ? 'selected' : '' }}>Femenino</option>
+                            <option value="M" {{ formData.sex == 'M' ? 'selected' : '' }}>Masculino</option>
+                            <option value="O" {{ formData.sex == 'O' ? 'selected' : '' }}>Otro</option>
+                        </select>
+                    </div>
+                {% endif %}
+
+                {% if business.askBirthdate != 'off' %}
+                    <div class="cust-field">
+                        <label class="cust-label">Fecha de nacimiento{{ business.askBirthdate == 'optional' ? ' (opcional)' : '' }}</label>
+                        <div class="cust-lookup-grid">
+                            <select name="birthDay" aria-label="Día" class="cust-input" {{ business.askBirthdate == 'required' ? 'required' : '' }}>
+                                <option value="">Día</option>
+                                {% for d in 1..31 %}
+                                    <option value="{{ d }}" {{ formData.birthDay == d ? 'selected' : '' }}>{{ d }}</option>
+                                {% endfor %}
+                            </select>
+                            <select name="birthMonth" aria-label="Mes" class="cust-input" {{ business.askBirthdate == 'required' ? 'required' : '' }}>
+                                <option value="">Mes</option>
+                                {% for m in 1..12 %}
+                                    <option value="{{ m }}" {{ formData.birthMonth == m ? 'selected' : '' }}>{{ m }}</option>
+                                {% endfor %}
+                            </select>
                         </div>
+                        <span class="cust-field-hint">Solo día y mes — para felicitarte cada año, sin guardar tu edad.</span>
                     </div>
+                {% endif %}
 
-                    <div class="cust-field">
-                        <label for="custPasswordConfirm" class="cust-label">Confirmar contraseña</label>
-                        <div class="cust-password-wrap">
-                            <input
-                                type="password"
-                                id="custPasswordConfirm"
-                                name="password_confirm"
-                                minlength="6"
-                                autocomplete="new-password"
-                                placeholder="Repite tu contraseña"
-                                required
-                                class="cust-input cust-input--password"
-                            >
-                            <button
-                                type="button"
-                                class="cust-toggle-pass js-toggle-password"
-                                data-target="custPasswordConfirm"
-                                aria-label="Mostrar u ocultar confirmación de contraseña"
-                            >
-                                Ver
-                            </button>
-                        </div>
-                        <span class="cust-field-hint">Usa la misma contraseña en otros establecimientos para ver todas tus tarjetas juntas al iniciar sesión.</span>
-                    </div>
-
-                    <button type="submit" class="cust-submit">
-                        Obtener mi tarjeta
-                    </button>
-                </form>
-            </div>
-
-            <div
-                id="panelLookup"
-                role="tabpanel"
-                aria-labelledby="tabLookup"
-                class="cust-panel {{ activeTab == 'lookup' ? 'is-active' : '' }}"
-            >
-                <p class="cust-panel-intro">
-                    Inicia sesión con tu correo o teléfono y contraseña para abrir tu tarjeta de <strong>{{ program.title }}</strong>.
-                </p>
-
-                <form method="post" class="cust-form">
-                    <input type="hidden" name="_token" value="{{ csrf_token('customer_portal_' ~ program.qrToken) }}">
-                    <input type="hidden" name="mode" value="lookup">
-
-                    <div class="cust-field">
-                        <label for="custIdentifier" class="cust-label">Correo electrónico o teléfono</label>
-                        <input
-                            type="text"
-                            id="custIdentifier"
-                            name="identifier"
-                            value="{{ formData.identifier }}"
-                            placeholder="tu@correo.com o 5512345678"
-                            autocomplete="username"
-                            required
-                            class="cust-input"
-                        >
-                    </div>
-
-                    <div class="cust-field">
-                        <label for="custLookupPassword" class="cust-label">Contraseña</label>
-                        <div class="cust-password-wrap">
-                            <input
-                                type="password"
-                                id="custLookupPassword"
-                                name="password"
-                                autocomplete="current-password"
-                                placeholder="••••••••"
-                                required
-                                class="cust-input cust-input--password"
-                            >
-                            <button
-                                type="button"
-                                class="cust-toggle-pass js-toggle-password"
-                                data-target="custLookupPassword"
-                                aria-label="Mostrar u ocultar contraseña"
-                            >
-                                Ver
-                            </button>
-                        </div>
-                    </div>
-
-                    <button type="submit" class="cust-submit">
-                        Iniciar sesión y ver tarjeta
-                    </button>
-                </form>
-
-                <p style="margin-top: 12px;">
-                    <a href="{{ path('app_customer_reset_request') }}" class="cust-link">¿Olvidaste tu contraseña?</a>
-                </p>
-            </div>
+                <button type="submit" class="cust-submit">
+                    Obtener mi tarjeta
+                </button>
+            </form>
 
             <div class="cust-footer-links">
-                <a href="{{ path('app_home') }}" class="cust-link">
-                    ← Volver al inicio
+                <a href="{{ path('app_customer_access') }}" class="cust-link">
+                    ¿Ya tienes cuenta y cambiaste de celular? Entra aquí
                 </a>
-                <a href="{{ path('app_business_customer_portal', {id: business.id, back: portalPath}) }}" class="cust-link">
-                    Ver mis tarjetas de {{ business.businessName }}
+                <a href="{{ path('app_legal_privacy') }}" class="cust-link">
+                    Aviso de Privacidad
                 </a>
-                {% if business.contactInfo %}
-                    <span class="cust-contact">{{ business.contactInfo }}</span>
-                {% endif %}
             </div>
         </section>
     </div>
@@ -268,5 +164,5 @@
 {% endblock %}
 
 {% block page_javascripts %}
-    <script src="{{ asset('js/customer-portal.js') }}"></script>
+    {% include 'customer/_pwa_register.html.twig' %}
 {% endblock %}

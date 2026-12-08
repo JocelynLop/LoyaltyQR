@@ -6,22 +6,36 @@ use App\Repository\CustomerRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
-use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
+use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
- * Entidad que representa a un cliente registrado dentro de un negocio específico.
+ * Entidad que representa a un cliente, con identidad GLOBAL (ya no aislada por negocio).
  *
- * Diseño multi-negocio: cada registro `Customer` pertenece estrictamente a un único
- * `Business`. Si la misma persona se registra en dos negocios distintos, existen dos
- * filas independientes de `Customer` (aislando datos entre comercios). Al iniciar sesión
- * en el portal global (`/mi-tarjeta`), el sistema agrupa todas las cuentas del cliente
- * que compartan correo/teléfono y la misma contraseña verificada.
+ * Rediseño F3: el cliente no tiene usuario ni contraseña. Su identidad es su teléfono
+ * (único en todo el sistema) y, si la da, su correo. El acceso se resuelve por uno de
+ * tres mecanismos, ninguno con contraseña:
+ * 1. Dispositivo recordado (`CustomerDevice`): cookie de larga duración emparejada al
+ *    registrarse o vincularse; es la vía normal una vez instalada la PWA.
+ * 2. Enlace mágico por correo (`CustomerMagicLink`), para quien tiene correo y cambia de
+ *    dispositivo.
+ * 3. Vinculación en mostrador (`CustomerLinkRequest`), para quien solo tiene WhatsApp y
+ *    cambia de dispositivo: el negocio confirma su identidad en persona con su escáner.
  *
- * Implementa `PasswordAuthenticatedUserInterface` para aprovechar el hasher oficial
- * de Symfony sin requerir un firewall separado para clientes.
+ * Implementa `UserInterface` (no `PasswordAuthenticatedUserInterface`) para ser un
+ * principal de Symfony Security real en el firewall `main`, compartido con `Business`
+ * mediante un provider en cadena (ver `security.yaml` y `CustomerDeviceAuthenticator`).
+ *
+ * Qué datos pide cada negocio al registrar (nombre y teléfono siempre obligatorios;
+ * correo, sexo y fecha de nacimiento configurables por negocio) vive en
+ * `RewardProgram`/`Business`, no aquí: esta entidad solo guarda el valor si se capturó.
  */
 #[ORM\Entity(repositoryClass: CustomerRepository::class)]
-class Customer implements PasswordAuthenticatedUserInterface
+#[ORM\UniqueConstraint(name: 'UNIQ_CUSTOMER_PHONE', fields: ['phone'])]
+#[ORM\UniqueConstraint(name: 'UNIQ_CUSTOMER_EMAIL', fields: ['email'])]
+#[UniqueEntity(fields: ['phone'], message: 'Ya existe un cliente con ese teléfono.')]
+#[UniqueEntity(fields: ['email'], message: 'Ya existe un cliente con ese correo.', ignoreNull: true)]
+class Customer implements UserInterface
 {
     /** Identificador único autoincremental del cliente. */
     #[ORM\Id]
@@ -29,45 +43,37 @@ class Customer implements PasswordAuthenticatedUserInterface
     #[ORM\Column]
     private ?int $id = null;
 
-    /** Negocio propietario de este registro de cliente (obligatorio para aislamiento). */
-    #[ORM\ManyToOne(inversedBy: 'customers')]
-    #[ORM\JoinColumn(nullable: false)]
-    private ?Business $business = null;
-
     /** Nombre completo del cliente. */
     #[ORM\Column(length: 255)]
     private ?string $name = null;
 
-    /** Teléfono del cliente (usado para acceso, búsqueda y recordatorios de WhatsApp). */
+    /** Teléfono/WhatsApp del cliente: identidad única en todo el sistema (solo dígitos). */
     #[ORM\Column(length: 30)]
     private ?string $phone = null;
 
-    /** Correo electrónico del cliente (almacenado en minúsculas en el alta). */
-    #[ORM\Column(length: 255)]
+    /** Correo electrónico del cliente (opcional; habilita el enlace mágico de acceso). */
+    #[ORM\Column(length: 255, nullable: true)]
     private ?string $email = null;
 
-    /**
-     * Hash de contraseña del cliente.
-     * Puede ser `null` únicamente en cuentas antiguas (legacy) previas a la migración
-     * `Version20261204151000`, las cuales se actualizan al registrarse de nuevo en el QR.
-     */
-    #[ORM\Column(length: 255, nullable: true)]
-    private ?string $password = null;
+    /** Sexo (campo libre, opcional; lo pide o no cada negocio al registrar). */
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $sex = null;
 
-    /** Token aleatorio hexadecimal único (32 caracteres) asignado automáticamente al cliente. */
-    #[ORM\Column(length: 64, unique: true)]
-    private ?string $qrToken = null;
-
-    /** Hash SHA-256 del token de restablecimiento de contraseña vigente (null si no hay solicitud activa). */
-    #[ORM\Column(length: 64, nullable: true)]
-    private ?string $resetTokenHash = null;
-
-    /** Fecha de expiración del token de restablecimiento vigente. */
+    /** Mes de nacimiento (1-12), sin año: solo para detectar el cumpleaños, no la edad. */
     #[ORM\Column(nullable: true)]
-    private ?\DateTimeImmutable $resetTokenExpiresAt = null;
+    private ?int $birthMonth = null;
+
+    /** Día de nacimiento (1-31). */
+    #[ORM\Column(nullable: true)]
+    private ?int $birthDay = null;
+
+    /** Fecha del primer registro del cliente en el sistema (su primera tarjeta, el negocio que sea). */
+    #[ORM\Column]
+    private ?\DateTimeImmutable $registeredAt = null;
 
     /**
-     * Tarjetas de lealtad asociadas a este cliente dentro del negocio.
+     * Tarjetas de lealtad del cliente en cualquier negocio (cada una ya trae su propio
+     * `business`; de ahí se deriva en qué negocios está inscrito y desde cuándo).
      *
      * @var Collection<int, LoyaltyCard>
      */
@@ -76,26 +82,13 @@ class Customer implements PasswordAuthenticatedUserInterface
 
     public function __construct()
     {
-        // Genera un identificador criptográficamente seguro de 128 bits en hexadecimal.
-        $this->qrToken = bin2hex(random_bytes(16));
+        $this->registeredAt = new \DateTimeImmutable();
         $this->loyaltyCards = new ArrayCollection();
     }
 
     public function getId(): ?int
     {
         return $this->id;
-    }
-
-    public function getBusiness(): ?Business
-    {
-        return $this->business;
-    }
-
-    public function setBusiness(?Business $business): static
-    {
-        $this->business = $business;
-
-        return $this;
     }
 
     public function getName(): ?string
@@ -127,53 +120,68 @@ class Customer implements PasswordAuthenticatedUserInterface
         return $this->email;
     }
 
-    public function setEmail(string $email): static
+    public function setEmail(?string $email): static
     {
         $this->email = $email;
 
         return $this;
     }
 
-    public function getPassword(): ?string
+    public function getSex(): ?string
     {
-        return $this->password;
+        return $this->sex;
     }
 
-    public function setPassword(?string $password): static
+    public function setSex(?string $sex): static
     {
-        $this->password = $password;
+        $this->sex = $sex;
 
         return $this;
     }
 
-    public function getQrToken(): ?string
+    public function getBirthMonth(): ?int
     {
-        return $this->qrToken;
+        return $this->birthMonth;
     }
 
-    public function setQrToken(string $qrToken): static
+    public function getBirthDay(): ?int
     {
-        $this->qrToken = $qrToken;
+        return $this->birthDay;
+    }
+
+    public function setBirthDate(?int $month, ?int $day): static
+    {
+        $this->birthMonth = $month;
+        $this->birthDay = $day;
 
         return $this;
     }
 
-    public function getResetTokenHash(): ?string
+    public function getRegisteredAt(): ?\DateTimeImmutable
     {
-        return $this->resetTokenHash;
+        return $this->registeredAt;
     }
 
-    public function getResetTokenExpiresAt(): ?\DateTimeImmutable
+    /**
+     * @see UserInterface
+     */
+    public function getUserIdentifier(): string
     {
-        return $this->resetTokenExpiresAt;
+        return (string) $this->phone;
     }
 
-    public function setResetToken(?string $hash, ?\DateTimeImmutable $expiresAt): static
+    /**
+     * @see UserInterface
+     */
+    public function getRoles(): array
     {
-        $this->resetTokenHash = $hash;
-        $this->resetTokenExpiresAt = $expiresAt;
+        return ['ROLE_CUSTOMER'];
+    }
 
-        return $this;
+    #[\Deprecated]
+    public function eraseCredentials(): void
+    {
+        // @deprecated, to be removed when upgrading to Symfony 8
     }
 
     /**

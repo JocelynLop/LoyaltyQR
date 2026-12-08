@@ -3,15 +3,12 @@
 namespace App\Security;
 
 use App\Repository\BusinessRepository;
-use App\Service\CustomerAuthService;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
-use Symfony\Component\Security\Core\Exception\CustomUserMessageAuthenticationException;
 use Symfony\Component\Security\Http\Authenticator\AbstractLoginFormAuthenticator;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\CsrfTokenBadge;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\RememberMeBadge;
@@ -22,16 +19,15 @@ use Symfony\Component\Security\Http\SecurityRequestAttributes;
 use Symfony\Component\Security\Http\Util\TargetPathTrait;
 
 /**
- * Autenticador del formulario unificado de login (`/` y `/login`, un único campo
- * `identifier` + `password` sin distinguir Empresa/Cliente de antemano).
+ * Autenticador del login de negocios (`/` y `/login`, campo `identifier` = USUARIO + contraseña).
  *
- * Intercepta todos los envíos POST a `/login`:
- * - Si el `identifier` corresponde al correo de una cuenta `Business`, autentica
- *   normalmente contra esa entidad vía Symfony Security.
- * - Si no corresponde a ninguna `Business`, `onAuthenticationFailure()` reintenta el
- *   mismo `identifier` + contraseña como cliente (`CustomerAuthService`); si coincide,
- *   redirige a `/mi-tarjeta` ya autenticado. Si tampoco coincide, muestra un único
- *   mensaje de error genérico (sin revelar si la cuenta era de negocio o de cliente).
+ * Desde F3 ya no existe fallback a `Customer` aquí: el cliente no tiene contraseña y
+ * accede por un mecanismo totalmente distinto (`CustomerDeviceAuthenticator`, enlace
+ * mágico o vinculación en mostrador — ver `CustomerAuthController`).
+ *
+ * Si el usuario encontrado todavía no completó su configuración inicial (alta reciente
+ * del admin, o tras "Reiniciar acceso"), `onAuthenticationFailure()` lo desvía a
+ * `app_business_setup` en vez de validar una contraseña que no existe.
  */
 class BusinessAuthenticator extends AbstractLoginFormAuthenticator
 {
@@ -39,34 +35,32 @@ class BusinessAuthenticator extends AbstractLoginFormAuthenticator
 
     public const LOGIN_ROUTE = 'app_login';
 
+    /** Clave de sesión donde se guarda el usuario mientras se completa `/negocio/configurar`. */
+    public const SETUP_USERNAME_SESSION_KEY = 'business_setup_username';
+
     public function __construct(
         private readonly UrlGeneratorInterface $urlGenerator,
         private readonly BusinessRepository $businessRepository,
-        private readonly CustomerAuthService $customerAuthService,
-        private readonly RateLimiterFactory $customerLoginLimiter,
     ) {
     }
 
-    /**
-     * Construye el `Passport` de Symfony Security a partir de los campos POST del formulario.
-     * Lanza `CustomerFallbackRequiredException` cuando el identificador no es de ninguna
-     * cuenta `Business`, para que `onAuthenticationFailure()` lo intente como cliente.
-     */
     public function authenticate(Request $request): Passport
     {
-        $identifier = trim($request->getPayload()->getString('identifier'));
+        $username = trim($request->getPayload()->getString('identifier'));
         $plainPassword = $request->getPayload()->getString('password');
 
-        // Guarda el último identificador introducido para prellenar el formulario en caso de error.
-        $request->getSession()->set(SecurityRequestAttributes::LAST_USERNAME, $identifier);
+        $request->getSession()->set(SecurityRequestAttributes::LAST_USERNAME, $username);
 
-        $business = $this->businessRepository->findOneByEmailCaseInsensitive($identifier);
-        if (!$business) {
-            throw new CustomerFallbackRequiredException($identifier, $plainPassword);
+        // Búsqueda eager (no dentro del callback de UserBadge): hace falta decidir aquí
+        // mismo si hay que desviar a la configuración inicial, antes de construir el
+        // Passport con PasswordCredentials (no hay nada contra qué validar todavía).
+        $business = $this->businessRepository->findOneByUsernameCaseInsensitive($username);
+        if ($business !== null && !$business->isPasswordSet()) {
+            throw new BusinessPasswordNotSetException($username);
         }
 
         return new Passport(
-            new UserBadge($identifier, fn () => $business),
+            new UserBadge($username, fn () => $business),
             new PasswordCredentials($plainPassword),
             [
                 new CsrfTokenBadge('authenticate', $request->getPayload()->getString('_csrf_token')),
@@ -75,9 +69,6 @@ class BusinessAuthenticator extends AbstractLoginFormAuthenticator
         );
     }
 
-    /**
-     * Redirige tras un inicio de sesión exitoso: respeta la ruta protegida previa o va al panel.
-     */
     public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?Response
     {
         if ($targetPath = $this->getTargetPath($request->getSession(), $firewallName)) {
@@ -87,38 +78,17 @@ class BusinessAuthenticator extends AbstractLoginFormAuthenticator
         return new RedirectResponse($this->urlGenerator->generate('app_business_dashboard'));
     }
 
-    /**
-     * Cuando el identificador no era de negocio, reintenta como cliente antes de fallar.
-     */
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): Response
     {
-        if (!$exception instanceof CustomerFallbackRequiredException) {
-            return parent::onAuthenticationFailure($request, $exception);
+        if ($exception instanceof BusinessPasswordNotSetException) {
+            $request->getSession()->set(self::SETUP_USERNAME_SESSION_KEY, $exception->getUsername());
+
+            return new RedirectResponse($this->urlGenerator->generate('app_business_setup'));
         }
 
-        if (!$this->customerLoginLimiter->create($request->getClientIp())->consume(1)->isAccepted()) {
-            return parent::onAuthenticationFailure(
-                $request,
-                new CustomUserMessageAuthenticationException('Demasiados intentos de acceso. Espera unos minutos e inténtalo de nuevo.'),
-            );
-        }
-
-        $error = $this->customerAuthService->attemptGlobalLogin(
-            $request->getSession(),
-            $exception->getIdentifier(),
-            $exception->getPlainPassword(),
-        );
-
-        if ($error === null) {
-            return new RedirectResponse($this->urlGenerator->generate('app_customer_lookup'));
-        }
-
-        return parent::onAuthenticationFailure($request, new CustomUserMessageAuthenticationException($error));
+        return parent::onAuthenticationFailure($request, $exception);
     }
 
-    /**
-     * Devuelve la URL de inicio de sesión cuando el usuario no está autenticado.
-     */
     protected function getLoginUrl(Request $request): string
     {
         return $this->urlGenerator->generate(self::LOGIN_ROUTE);

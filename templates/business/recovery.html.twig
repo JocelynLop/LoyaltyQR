@@ -1,0 +1,96 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Recuperación de acceso de negocio con usuario + clave de 4 caracteres (ver
+    `BusinessSecurityController::recovery`). Sin tokens por correo: todo en un paso.
+    Variables: `username`, `error`, `done`.
+#}
+
+{% block title %}Recuperar acceso — Loyalty QR{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/login.css') }}?v=20261206">
+{% endblock %}
+
+{% block body %}
+<div class="login-shell">
+    <aside class="login-aside" aria-hidden="true">
+        <div class="login-brand">
+            <span class="login-brand-badge lq-font-display">LQ</span>
+            <span class="login-brand-name lq-font-display">Loyalty QR</span>
+        </div>
+        <div class="login-aside-copy">
+            <h2 class="login-aside-title lq-font-display">¿Olvidaste tu contraseña?</h2>
+            <p class="login-aside-desc">Usa tu clave de recuperación de 4 caracteres para elegir una nueva. Si también la olvidaste, pide al administrador que reinicie tu acceso.</p>
+        </div>
+        <div class="login-aside-foot">5 intentos fallidos bloquean la recuperación por seguridad</div>
+    </aside>
+
+    <main class="login-main">
+        <div class="login-card">
+            <div class="login-mobile-brand">
+                <span class="login-brand-badge lq-font-display">LQ</span>
+                <span class="login-brand-name lq-font-display">Loyalty QR</span>
+            </div>
+
+            <div class="login-header">
+                <h1 class="login-title lq-font-display">Recuperar acceso</h1>
+                <p class="login-subtitle">Ingresa tu usuario y tu clave de recuperación para elegir una nueva contraseña.</p>
+            </div>
+
+            {% if done %}
+                <div class="login-alert" style="background:var(--lq-success-bg);border:1px solid var(--lq-success-border);color:var(--lq-success-text);">
+                    Tu contraseña se actualizó correctamente.
+                </div>
+                <a href="{{ path('app_login') }}" class="login-submit" style="display:block;text-align:center;text-decoration:none;">Ir a iniciar sesión</a>
+            {% else %}
+                {% if error %}
+                    <div class="login-alert login-alert--error" role="alert">{{ error }}</div>
+                {% endif %}
+
+                <form method="post" action="{{ path('app_business_recovery') }}" class="login-form js-submit-lock">
+                    <div class="login-field">
+                        <label for="recUsername" class="login-label">Usuario</label>
+                        <input type="text" name="username" id="recUsername" value="{{ username }}" required class="login-input">
+                    </div>
+
+                    <div class="login-field">
+                        <label for="recKey" class="login-label">Clave de recuperación</label>
+                        <input type="text" name="recovery_key" id="recKey" maxlength="4" required placeholder="Ej. A7K2" class="login-input" style="text-transform:uppercase;">
+                    </div>
+
+                    <div class="login-field">
+                        <label for="recPassword" class="login-label">Nueva contraseña</label>
+                        <div class="login-password-wrap">
+                            <input type="password" name="password" id="recPassword" autocomplete="new-password" required minlength="6" placeholder="••••••••" class="login-input login-input--password">
+                            <button type="button" class="login-toggle-pass js-toggle-password" data-target="recPassword" aria-label="Mostrar u ocultar contraseña">Ver</button>
+                        </div>
+                    </div>
+
+                    <div class="login-field">
+                        <label for="recPasswordConfirm" class="login-label">Confirmar contraseña</label>
+                        <div class="login-password-wrap">
+                            <input type="password" name="password_confirm" id="recPasswordConfirm" autocomplete="new-password" required minlength="6" placeholder="••••••••" class="login-input login-input--password">
+                            <button type="button" class="login-toggle-pass js-toggle-password" data-target="recPasswordConfirm" aria-label="Mostrar u ocultar contraseña">Ver</button>
+                        </div>
+                    </div>
+
+                    <input type="hidden" name="_token" value="{{ csrf_token('business_recovery') }}">
+
+                    <button type="submit" class="login-submit" data-loading-text="Guardando...">
+                        Guardar nueva contraseña
+                    </button>
+                </form>
+
+                <p class="login-footer-text">
+                    <a href="{{ path('app_login') }}" class="login-link">Volver a iniciar sesión</a>
+                </p>
+            {% endif %}
+        </div>
+    </main>
+</div>
+{% endblock %}
+
+{% block page_javascripts %}
+    <script src="{{ asset('js/login.js') }}"></script>
+{% endblock %}

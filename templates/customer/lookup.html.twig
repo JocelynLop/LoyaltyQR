@@ -2,12 +2,12 @@
 
 {#
     Portal de consulta de tarjetas de cliente (compartido por `/mi-tarjeta` y `/negocio/{id}/cliente`).
-    - Si `authenticated == false`: muestra formulario de acceso (correo/teléfono + contraseña).
-    - Si `authenticated == true` y `scopedBusiness == null` (portal global `/mi-tarjeta`):
-      muestra resumen global (negocios, tarjetas, premios listos) y las tarjetas agrupadas por negocio
-      con el color y logotipo propio de cada comercio.
-    - Si `scopedBusiness != null` (`/negocio/{id}/cliente`): muestra únicamente las tarjetas del cliente
-      pertenecientes a ese establecimiento.
+    Desde F3 no hay formulario de acceso aquí: la identidad viene de `$this->getUser()`
+    (dispositivo recordado, enlace mágico o vínculo en mostrador — ver `CustomerAuthController`).
+    - `authenticated == false`: invita a `/acceso` (no hay nada que mostrar sin sesión).
+    - `authenticated == true` y `scopedBusiness == null` (portal global `/mi-tarjeta`):
+      resumen global y tarjetas agrupadas por negocio con su propio color/logo.
+    - `scopedBusiness != null` (`/negocio/{id}/cliente`): solo las tarjetas de ese negocio.
 #}
 
 {% block title %}
@@ -15,7 +15,8 @@
 {% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261205">
+    {% include 'customer/_pwa_head.html.twig' %}
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261207">
 {% endblock %}
 
 {% block body %}
@@ -36,97 +37,37 @@
                     <h1 class="cust-lookup-title lq-font-display">
                         {% if scopedBusiness %}
                             {{ scopedBusiness.businessName }}
-                        {% elseif authenticated %}
-                            Mis negocios y tarjetas
                         {% else %}
-                            Iniciar sesión como cliente
+                            Mis negocios y tarjetas
                         {% endif %}
                     </h1>
                     <p class="cust-lookup-sub">
                         {% if scopedBusiness %}
-                            Inicia sesión con tu correo o teléfono y contraseña para consultar tus tarjetas en {{ scopedBusiness.businessName }}.
-                        {% elseif authenticated %}
-                            Consulta los negocios donde estás registrado, el progreso de tus tarjetas y tus códigos QR.
+                            Tus tarjetas en {{ scopedBusiness.businessName }}.
                         {% else %}
-                            Ingresa tu correo electrónico o teléfono y tu contraseña para ver todos los negocios donde estás registrado y tus tarjetas.
+                            Los negocios donde estás registrado, el progreso de tus tarjetas y tus códigos QR.
                         {% endif %}
                     </p>
                 </div>
             </div>
+
+            {% if authenticated %}
+                <a href="{{ path('app_logout') }}" class="cust-logout-btn">Salir</a>
+            {% endif %}
         </header>
 
         <section class="cust-card">
-            {% if error %}
-                <div class="cust-alert cust-alert--error" role="alert">
-                    {{ error }}
-                </div>
-            {% endif %}
-
             {% if not authenticated %}
-                <form method="post" class="cust-form">
-                    <input type="hidden" name="_token" value="{{ csrf_token('customer_lookup') }}">
-
-                    <div class="cust-lookup-grid">
-                        <div class="cust-field">
-                            <label for="lookupIdentifier" class="cust-label">Correo electrónico o teléfono</label>
-                            <input
-                                type="text"
-                                id="lookupIdentifier"
-                                name="identifier"
-                                value="{{ identifier }}"
-                                autocomplete="username"
-                                placeholder="tu@correo.com o 5512345678"
-                                required
-                                class="cust-input"
-                            >
-                        </div>
-
-                        <div class="cust-field">
-                            <label for="lookupPassword" class="cust-label">Contraseña</label>
-                            <div class="cust-password-wrap">
-                                <input
-                                    type="password"
-                                    id="lookupPassword"
-                                    name="password"
-                                    autocomplete="current-password"
-                                    placeholder="••••••••"
-                                    required
-                                    class="cust-input cust-input--password"
-                                >
-                                <button
-                                    type="button"
-                                    class="cust-toggle-pass js-toggle-password"
-                                    data-target="lookupPassword"
-                                    aria-label="Mostrar u ocultar contraseña"
-                                >
-                                    Ver
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <button type="submit" class="cust-submit">
-                        {{ scopedBusiness ? 'Ver mis tarjetas' : 'Iniciar sesión y ver mis tarjetas' }}
-                    </button>
-                </form>
-
-                <p style="margin-top: 12px;">
-                    <a href="{{ path('app_customer_reset_request') }}" class="cust-link">¿Olvidaste tu contraseña?</a>
-                </p>
-            {% else %}
-                <div class="cust-session-bar">
-                    <div class="cust-session-info">
-                        <span class="cust-session-greeting">Hola, <strong>{{ customer ? customer.name : identifier }}</strong></span>
-                        <span class="cust-session-id">{{ identifier }}</span>
-                    </div>
-                    <a
-                        href="{{ scopedBusiness ? path('app_business_customer_portal', {id: scopedBusiness.id, logout: 1}) : path('app_customer_lookup', {logout: 1}) }}"
-                        class="cust-logout-btn"
-                    >
-                        Cambiar cuenta / Salir
+                <div class="cust-empty">
+                    <p class="cust-empty-title lq-font-display">Necesitas iniciar sesión</p>
+                    <p class="cust-empty-desc">
+                        Entra con tu correo o WhatsApp para ver tus negocios y tarjetas.
+                    </p>
+                    <a href="{{ path('app_customer_access') }}" class="cust-submit" style="display:inline-block;text-decoration:none;margin-top:12px;">
+                        Entrar a mis tarjetas
                     </a>
                 </div>
-
+            {% else %}
                 {% if not scopedBusiness %}
                     <div class="cust-summary-grid" aria-label="Resumen de tu cuenta">
                         <div class="cust-summary-stat">
@@ -226,7 +167,7 @@
                                                         {% else %}
                                                             <span></span>
                                                         {% endif %}
-                                                        <a href="{{ path('app_customer_card', {cardToken: card.cardToken, back: currentPath}) }}" class="cust-mini-link">
+                                                        <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" class="cust-mini-link">
                                                             Abrir tarjeta y QR →
                                                         </a>
                                                     </div>
@@ -294,27 +235,24 @@
                                         </div>
                                     </div>
 
-                                    <a href="{{ path('app_customer_card', {cardToken: card.cardToken, back: currentPath}) }}" class="cust-mini-link">
+                                    <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" class="cust-mini-link">
                                         Abrir tarjeta personalizada →
                                     </a>
                                 </article>
                             {% endfor %}
                         </div>
                     {% endif %}
+
+                    <div class="cust-footer-links">
+                        <a href="{{ path('app_customer_lookup') }}" class="cust-link">← Ver todas mis tarjetas</a>
+                    </div>
                 {% endif %}
             {% endif %}
-
-            <div class="cust-footer-links">
-                <a href="{{ backUrl }}" class="cust-link">← {{ backLabel }}</a>
-                {% if scopedBusiness %}
-                    <a href="{{ path('app_customer_lookup', {back: currentPath}) }}" class="cust-link">Consultar en otro establecimiento</a>
-                {% endif %}
-            </div>
         </section>
     </div>
 </div>
 {% endblock %}
 
 {% block page_javascripts %}
-    <script src="{{ asset('js/customer-portal.js') }}"></script>
+    {% include 'customer/_pwa_register.html.twig' %}
 {% endblock %}

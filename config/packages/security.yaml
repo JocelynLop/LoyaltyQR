@@ -5,12 +5,20 @@ security:
 
     # https://symfony.com/doc/current/security.html#loading-the-user-the-user-provider
     providers:
-        # used to reload user from session & other features (e.g. switch_user)
-        app_user_provider:
+        app_business_provider:
             entity:
                 class: App\Entity\Business
-                property: email
-        # provider exclusivo del panel admin, nunca compartido con app_user_provider
+                property: username
+        app_customer_provider:
+            entity:
+                class: App\Entity\Customer
+                property: phone
+        # Provider del firewall `main`: Business y Customer son dos UserInterface distintos
+        # que conviven en la misma sesión (BusinessAuthenticator / CustomerDeviceAuthenticator).
+        main_provider:
+            chain:
+                providers: ['app_business_provider', 'app_customer_provider']
+        # provider exclusivo del panel admin, nunca compartido con los de arriba
         app_admin_provider:
             entity:
                 class: App\Entity\AdminUser
@@ -35,33 +43,31 @@ security:
                 interval: '15 minutes'
         main:
             lazy: true
-            provider: app_user_provider
-            custom_authenticator: App\Security\BusinessAuthenticator
+            provider: main_provider
+            custom_authenticators:
+                - App\Security\BusinessAuthenticator
+                - App\Security\CustomerDeviceAuthenticator
             # Bloquea negocios suspendidos/vencidos tanto en login normal como en
-            # re-login por la cookie remember_me (ver BusinessUserChecker).
+            # re-login por la cookie remember_me (ver BusinessUserChecker). Se
+            # auto-ignora para Customer (instanceof-guard).
             user_checker: App\Security\BusinessUserChecker
             logout:
                 path: app_logout
                 # where to redirect after logout
                 # target: app_any_route
 
+            # Remember-me nativo de Symfony: solo lo usa Business (checkbox "mantener
+            # sesión iniciada" del login). El cliente usa su propia cookie de "dispositivo
+            # recordado" (CustomerDeviceService), independiente de este mecanismo.
             remember_me:
                 secret: '%kernel.secret%'
                 lifetime: 604800
                 path: /
-                # by default, the feature is enabled by checking a checkbox in the
-                # login form, uncomment the following line to always enable it.
                 #always_remember_me: true
 
             login_throttling:
                 max_attempts: 5
                 interval: '15 minutes'
-
-            # Activate different ways to authenticate:
-            # https://symfony.com/doc/current/security.html#the-firewall
-
-            # https://symfony.com/doc/current/security/impersonating_user.html
-            # switch_user: true
 
     # Note: Only the *first* matching rule is applied.
     # Respaldo de las rutas /admin: la protección real vive en #[IsGranted('ROLE_ADMIN')]

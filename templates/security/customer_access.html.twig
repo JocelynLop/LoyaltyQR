@@ -1,0 +1,86 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Acceso de clientes sin contraseña (`/acceso` — `CustomerAuthController::requestAccess`).
+    Pide correo o WhatsApp; si tiene correo registrado, envía un enlace mágico de un solo
+    uso. Si solo dejó WhatsApp, lo remite a vincularse en el mostrador del negocio.
+    Mensaje siempre genérico para no revelar si la cuenta existe.
+    Variables: `identifier`, `sent`, `noEmailOnFile`, `error`.
+#}
+
+{% block title %}Acceso de clientes — Loyalty QR{% endblock %}
+
+{% block page_stylesheets %}
+    {% include 'customer/_pwa_head.html.twig' %}
+    <link rel="stylesheet" href="{{ asset('css/login.css') }}?v=20261206">
+{% endblock %}
+
+{% block body %}
+<div class="login-shell">
+    <aside class="login-aside" aria-hidden="true">
+        <div class="login-brand">
+            <span class="login-brand-badge lq-font-display">LQ</span>
+            <span class="login-brand-name lq-font-display">Loyalty QR</span>
+        </div>
+        <div class="login-aside-copy">
+            <h2 class="login-aside-title lq-font-display">Sin contraseñas que recordar.</h2>
+            <p class="login-aside-desc">Te mandamos un enlace a tu correo, o puedes vincular tu nuevo celular directamente en el negocio.</p>
+        </div>
+        <div class="login-aside-foot">Acceso de clientes</div>
+    </aside>
+
+    <main class="login-main">
+        <div class="login-card">
+            <div class="login-mobile-brand">
+                <span class="login-brand-badge lq-font-display">LQ</span>
+                <span class="login-brand-name lq-font-display">Loyalty QR</span>
+            </div>
+
+            <div class="login-header">
+                <h1 class="login-title lq-font-display">Entra a tus tarjetas</h1>
+                <p class="login-subtitle">Ingresa el correo o WhatsApp con el que te registraste.</p>
+            </div>
+
+            {% if sent %}
+                <div class="login-alert" style="background:var(--lq-success-bg);border:1px solid var(--lq-success-border);color:var(--lq-success-text);">
+                    {% if noEmailOnFile %}
+                        Tu cuenta solo tiene WhatsApp registrado, así que no podemos mandarte un enlace. Acércate a cualquiera de tus negocios para vincular este dispositivo en el mostrador.
+                    {% else %}
+                        Si existe una cuenta con esos datos, te enviamos un enlace de acceso a tu correo. Revisa tu bandeja de entrada (vence en 15 minutos).
+                    {% endif %}
+                </div>
+            {% else %}
+                {% if error %}
+                    <div class="login-alert login-alert--error" role="alert">{{ error }}</div>
+                {% endif %}
+
+                <form method="post" action="{{ path('app_customer_access') }}" class="login-form js-submit-lock">
+                    <div class="login-field">
+                        <label for="accessIdentifier" class="login-label">Correo electrónico o WhatsApp</label>
+                        <input type="text" name="identifier" id="accessIdentifier" value="{{ identifier }}" required placeholder="tu@correo.com o 2291234567" class="login-input">
+                    </div>
+
+                    <input type="hidden" name="_token" value="{{ csrf_token('customer_access') }}">
+
+                    <button type="submit" class="login-submit" data-loading-text="Enviando...">
+                        Enviar enlace de acceso
+                    </button>
+                </form>
+
+                <p class="login-footer-text">
+                    ¿Solo tienes WhatsApp y cambiaste de celular? <a href="{{ path('app_customer_link_confirm') }}" class="login-link">Vincula tu dispositivo</a> con el código que te dé el negocio.
+                </p>
+            {% endif %}
+
+            <p class="login-footer-text">
+                ¿Primera vez? Escanea el código QR del negocio en el local para registrarte.
+            </p>
+        </div>
+    </main>
+</div>
+{% endblock %}
+
+{% block page_javascripts %}
+    <script src="{{ asset('js/login.js') }}"></script>
+    {% include 'customer/_pwa_register.html.twig' %}
+{% endblock %}

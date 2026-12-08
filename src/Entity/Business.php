@@ -15,13 +15,27 @@ use Symfony\Component\Security\Core\User\UserInterface;
  * Entidad que representa a un negocio (comercio/empresa) registrado en Loyalty QR.
  *
  * Actúa simultáneamente como:
- * 1. Usuario autenticable en el firewall principal de Symfony (`UserInterface`).
- * 2. Contenedor raíz del modelo multi-negocio (propietario de programas, clientes y tarjetas).
+ * 1. Usuario autenticable en el firewall principal de Symfony (`UserInterface`), con
+ *    `username` (no el correo) como identificador de acceso — ver `BusinessAuthenticator`.
+ * 2. Contenedor raíz del modelo multi-negocio (propietario de programas y tarjetas;
+ *    desde que `Customer` dejó de pertenecer a un único negocio, "sus" clientes se
+ *    determinan vía `LoyaltyCard.business`, no mediante una relación directa aquí).
  * 3. Configuración visual y de marca (logotipo, colores, estilo de tarjeta, iconos y plantilla de WhatsApp).
+ *
+ * Alta sin contraseña: el administrador crea el negocio sin fijar ninguna contraseña ni
+ * clave temporal (`password`/`recoveryKeyHash` quedan `null`). En su primer intento de
+ * acceso (solo con `username`), `BusinessAuthenticator` detecta `!isPasswordSet()` y lo
+ * desvía a configurar su contraseña Y su clave de recuperación de 4 caracteres en un
+ * mismo paso (`BusinessSecurityController::setup()`). El administrador nunca conoce
+ * ninguna de las dos. Si el negocio olvida la clave también, solo el admin puede
+ * recuperarlo vía "Reiniciar acceso" (`AdminBusinessController::resetAccess()`), que
+ * borra ambas y regresa la cuenta a este mismo estado inicial — nunca genera ni entrega
+ * una clave nueva en su lugar.
  */
 #[ORM\Entity(repositoryClass: BusinessRepository::class)]
-#[ORM\UniqueConstraint(name: 'UNIQ_IDENTIFIER_EMAIL', fields: ['email'])]
-#[UniqueEntity(fields: ['email'], message: 'There is already an account with this email')]
+#[ORM\UniqueConstraint(name: 'UNIQ_BUSINESS_USERNAME', fields: ['username'])]
+#[ORM\UniqueConstraint(name: 'UNIQ_BUSINESS_CUSTOMER_NUMBER', fields: ['customerNumber'])]
+#[UniqueEntity(fields: ['username'], message: 'Ya existe un negocio con ese usuario.')]
 class Business implements UserInterface, PasswordAuthenticatedUserInterface
 {
     /** Identificador único autoincremental del negocio. */
@@ -30,8 +44,12 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column]
     private ?int $id = null;
 
-    /** Correo electrónico de acceso (único en el sistema; identificador de login). */
+    /** Usuario de acceso (único en el sistema; identificador de login, lo asigna el admin). */
     #[ORM\Column(length: 180)]
+    private ?string $username = null;
+
+    /** Correo electrónico de contacto (opcional; ya NO es el identificador de login). */
+    #[ORM\Column(length: 180, nullable: true)]
     private ?string $email = null;
 
     /**
@@ -44,22 +62,41 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
 
     /**
      * Contraseña encriptada con el algoritmo configurado en `security.yaml` (`auto`).
-     *
-     * @var string
+     * `null` mientras el negocio no haya completado su configuración inicial.
      */
-    #[ORM\Column]
+    #[ORM\Column(nullable: true)]
     private ?string $password = null;
 
     /** Nombre comercial visible en el panel, portal de clientes y tarjetas digitales. */
     #[ORM\Column(length: 255)]
     private ?string $businessName = null;
 
+    /** Nombre del propietario o encargado del negocio (dato de contacto, opcional). */
+    #[ORM\Column(length: 180, nullable: true)]
+    private ?string $ownerName = null;
+
+    /** WhatsApp de contacto del negocio (obligatorio): lo usa el admin para soporte/cobranza. */
+    #[ORM\Column(length: 20)]
+    private ?string $whatsapp = null;
+
+    /**
+     * Número de cuenta/cliente único asignado por el sistema al crear el negocio
+     * (formato `LQ-00001`), usado como concepto de referencia en transferencias de pago.
+     * Se asigna justo después del primer `flush()` (necesita el `id` autoincremental).
+     */
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $customerNumber = null;
+
     /** Ruta pública relativa del logotipo subido (ej. `/uploads/logos/biz-3-xxxx.png`). */
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $logoPath = null;
 
-    /** Color principal de marca en formato hexadecimal (`#rrggbb`). */
-    #[ORM\Column(length: 255)]
+    /**
+     * Color principal de marca en formato hexadecimal (`#rrggbb`). Nullable porque el
+     * admin no lo fija al crear un negocio (es configuración del negocio mismo, ver
+     * Personalización); sin valor, `base.html.twig` cae a un color por defecto.
+     */
+    #[ORM\Column(length: 255, nullable: true)]
     private ?string $primaryColor = null;
 
     /** Color secundario o de acento en formato hexadecimal (opcional). */
@@ -98,17 +135,47 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $contactInfo = null;
 
-    /** Hash SHA-256 del token de restablecimiento de contraseña vigente (null si no hay solicitud activa). */
-    #[ORM\Column(length: 64, nullable: true)]
-    private ?string $resetTokenHash = null;
+    /**
+     * Qué tan obligatorios son, en el registro de ESTE negocio, los campos opcionales del
+     * cliente (nombre y WhatsApp siempre son obligatorios y no se configuran aquí).
+     * Valor de cada uno: `off` (no se pide), `optional` o `required`.
+     */
+    #[ORM\Column(length: 10, options: ['default' => 'optional'])]
+    private string $askEmail = 'optional';
 
-    /** Fecha de expiración del token de restablecimiento vigente. */
-    #[ORM\Column(nullable: true)]
-    private ?\DateTimeImmutable $resetTokenExpiresAt = null;
+    #[ORM\Column(length: 10, options: ['default' => 'off'])]
+    private string $askSex = 'off';
 
-    /** Máximo de programas de recompensa activos permitidos (null = sin límite), asignado por el administrador. */
+    #[ORM\Column(length: 10, options: ['default' => 'off'])]
+    private string $askBirthdate = 'off';
+
+    /** Plan de suscripción asignado (gobierna `programLimit`/`customerLimit` efectivos; ver F5). */
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Plan $plan = null;
+
+    /**
+     * Límite manual de programas activos, usado solo si el negocio no tiene `plan`
+     * asignado (compatibilidad con negocios dados de alta antes de los Planes).
+     */
     #[ORM\Column(nullable: true)]
     private ?int $programLimit = null;
+
+    /** Límite manual de clientes activos, mismo criterio de respaldo que `programLimit`. */
+    #[ORM\Column(nullable: true)]
+    private ?int $customerLimit = null;
+
+    /** Fecha de alta del negocio en el sistema. */
+    #[ORM\Column]
+    private ?\DateTimeImmutable $signupAt = null;
+
+    /** Fecha de baja/desactivación (null mientras el negocio esté activo). */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $deactivatedAt = null;
+
+    /** Motivo de la baja, capturado por el admin al desactivar. */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $deactivationReason = null;
 
     /** Fecha de vencimiento de la suscripción (null = sin vencimiento gestionado). Pasada esta fecha, el acceso se bloquea. */
     #[ORM\Column(nullable: true)]
@@ -118,9 +185,40 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(options: ['default' => false])]
     private bool $suspended = false;
 
-    /** Nota libre del administrador sobre este negocio (motivo de suspensión, acuerdos de pago, etc.). */
+    /** Nota libre del administrador sobre este negocio (acuerdos de pago, observaciones, etc.). */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $adminNotes = null;
+
+    /** Ruta pública relativa del comprobante de pago subido por el propio negocio. */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $paymentProofPath = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $paymentProofUploadedAt = null;
+
+    /** `none` (sin comprobante pendiente), `pending`, `approved` o `rejected`. */
+    #[ORM\Column(length: 10, options: ['default' => 'none'])]
+    private string $paymentProofStatus = 'none';
+
+    /** Motivo capturado por el admin al rechazar el comprobante. */
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $paymentRejectionReason = null;
+
+    /**
+     * Hash (`password_hash`, independiente del hasher de Symfony) de la clave de
+     * recuperación de 4 caracteres que el propio negocio elige en su configuración
+     * inicial. Nunca la ve ni la genera el administrador.
+     */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $recoveryKeyHash = null;
+
+    /** Intentos fallidos consecutivos al usar la clave de recuperación (se reinicia al acertar). */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $failedKeyAttempts = 0;
+
+    /** `true` tras 5 intentos fallidos de clave: bloquea la recuperación hasta que el admin reinicie el acceso. */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $accountLocked = false;
 
     /**
      * Programas de recompensa creados por este negocio.
@@ -138,19 +236,11 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToMany(targetEntity: LoyaltyCard::class, mappedBy: 'business')]
     private Collection $loyaltyCards;
 
-    /**
-     * Clientes registrados exclusivamente en este negocio (aislamiento multi-tenant).
-     *
-     * @var Collection<int, Customer>
-     */
-    #[ORM\OneToMany(targetEntity: Customer::class, mappedBy: 'business')]
-    private Collection $customers;
-
     public function __construct()
     {
         $this->rewardPrograms = new ArrayCollection();
         $this->loyaltyCards = new ArrayCollection();
-        $this->customers = new ArrayCollection();
+        $this->signupAt = new \DateTimeImmutable();
     }
 
     public function getId(): ?int
@@ -158,12 +248,24 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->id;
     }
 
+    public function getUsername(): ?string
+    {
+        return $this->username;
+    }
+
+    public function setUsername(string $username): static
+    {
+        $this->username = $username;
+
+        return $this;
+    }
+
     public function getEmail(): ?string
     {
         return $this->email;
     }
 
-    public function setEmail(string $email): static
+    public function setEmail(?string $email): static
     {
         $this->email = $email;
 
@@ -177,7 +279,7 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
      */
     public function getUserIdentifier(): string
     {
-        return (string) $this->email;
+        return (string) $this->username;
     }
 
     /**
@@ -186,8 +288,7 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     public function getRoles(): array
     {
         $roles = $this->roles;
-        // guarantee every user at least has ROLE_USER
-        $roles[] = 'ROLE_USER';
+        $roles[] = 'ROLE_BUSINESS';
 
         return array_unique($roles);
     }
@@ -210,11 +311,17 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->password;
     }
 
-    public function setPassword(string $password): static
+    public function setPassword(?string $password): static
     {
         $this->password = $password;
 
         return $this;
+    }
+
+    /** `false` para un negocio recién creado: `BusinessAuthenticator` lo desvía a configurar su cuenta. */
+    public function isPasswordSet(): bool
+    {
+        return $this->password !== null && $this->password !== '';
     }
 
     /**
@@ -223,8 +330,8 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     public function __serialize(): array
     {
         $data = (array) $this;
-        $data["\0" . self::class . "\0password"] = hash('crc32c', $this->password);
-        
+        $data["\0" . self::class . "\0password"] = hash('crc32c', (string) $this->password);
+
         return $data;
     }
 
@@ -246,6 +353,42 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
+    public function getOwnerName(): ?string
+    {
+        return $this->ownerName;
+    }
+
+    public function setOwnerName(?string $ownerName): static
+    {
+        $this->ownerName = $ownerName;
+
+        return $this;
+    }
+
+    public function getWhatsapp(): ?string
+    {
+        return $this->whatsapp;
+    }
+
+    public function setWhatsapp(string $whatsapp): static
+    {
+        $this->whatsapp = $whatsapp;
+
+        return $this;
+    }
+
+    public function getCustomerNumber(): ?string
+    {
+        return $this->customerNumber;
+    }
+
+    public function setCustomerNumber(?string $customerNumber): static
+    {
+        $this->customerNumber = $customerNumber;
+
+        return $this;
+    }
+
     public function getLogoPath(): ?string
     {
         return $this->logoPath;
@@ -263,7 +406,7 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->primaryColor;
     }
 
-    public function setPrimaryColor(string $primaryColor): static
+    public function setPrimaryColor(?string $primaryColor): static
     {
         $this->primaryColor = $primaryColor;
 
@@ -378,32 +521,109 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
-    public function getResetTokenHash(): ?string
+    /** @return 'off'|'optional'|'required' */
+    public function getAskEmail(): string
     {
-        return $this->resetTokenHash;
+        return $this->askEmail;
     }
 
-    public function getResetTokenExpiresAt(): ?\DateTimeImmutable
+    public function setAskEmail(string $askEmail): static
     {
-        return $this->resetTokenExpiresAt;
-    }
-
-    public function setResetToken(?string $hash, ?\DateTimeImmutable $expiresAt): static
-    {
-        $this->resetTokenHash = $hash;
-        $this->resetTokenExpiresAt = $expiresAt;
+        $this->askEmail = in_array($askEmail, ['off', 'optional', 'required'], true) ? $askEmail : 'optional';
 
         return $this;
     }
 
+    /** @return 'off'|'optional'|'required' */
+    public function getAskSex(): string
+    {
+        return $this->askSex;
+    }
+
+    public function setAskSex(string $askSex): static
+    {
+        $this->askSex = in_array($askSex, ['off', 'optional', 'required'], true) ? $askSex : 'off';
+
+        return $this;
+    }
+
+    /** @return 'off'|'optional'|'required' */
+    public function getAskBirthdate(): string
+    {
+        return $this->askBirthdate;
+    }
+
+    public function setAskBirthdate(string $askBirthdate): static
+    {
+        $this->askBirthdate = in_array($askBirthdate, ['off', 'optional', 'required'], true) ? $askBirthdate : 'off';
+
+        return $this;
+    }
+
+    public function getPlan(): ?Plan
+    {
+        return $this->plan;
+    }
+
+    public function setPlan(?Plan $plan): static
+    {
+        $this->plan = $plan;
+
+        return $this;
+    }
+
+    /** Límite de programas activos EFECTIVO: el del plan si tiene uno asignado, si no el manual heredado. */
     public function getProgramLimit(): ?int
     {
-        return $this->programLimit;
+        return $this->plan !== null ? $this->plan->getProgramLimit() : $this->programLimit;
     }
 
     public function setProgramLimit(?int $programLimit): static
     {
         $this->programLimit = $programLimit;
+
+        return $this;
+    }
+
+    /** Límite de clientes activos EFECTIVO: el del plan si tiene uno asignado, si no el manual heredado. */
+    public function getCustomerLimit(): ?int
+    {
+        return $this->plan !== null ? $this->plan->getCustomerLimit() : $this->customerLimit;
+    }
+
+    public function setCustomerLimit(?int $customerLimit): static
+    {
+        $this->customerLimit = $customerLimit;
+
+        return $this;
+    }
+
+    public function getSignupAt(): ?\DateTimeImmutable
+    {
+        return $this->signupAt;
+    }
+
+    public function setSignupAt(\DateTimeImmutable $signupAt): static
+    {
+        $this->signupAt = $signupAt;
+
+        return $this;
+    }
+
+    public function getDeactivatedAt(): ?\DateTimeImmutable
+    {
+        return $this->deactivatedAt;
+    }
+
+    public function getDeactivationReason(): ?string
+    {
+        return $this->deactivationReason;
+    }
+
+    public function setDeactivation(?\DateTimeImmutable $deactivatedAt, ?string $reason): static
+    {
+        $this->deactivatedAt = $deactivatedAt;
+        $this->deactivationReason = $reason;
 
         return $this;
     }
@@ -440,6 +660,109 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     public function setAdminNotes(?string $adminNotes): static
     {
         $this->adminNotes = $adminNotes;
+
+        return $this;
+    }
+
+    public function getPaymentProofPath(): ?string
+    {
+        return $this->paymentProofPath;
+    }
+
+    public function getPaymentProofUploadedAt(): ?\DateTimeImmutable
+    {
+        return $this->paymentProofUploadedAt;
+    }
+
+    public function getPaymentProofStatus(): string
+    {
+        return $this->paymentProofStatus;
+    }
+
+    public function getPaymentRejectionReason(): ?string
+    {
+        return $this->paymentRejectionReason;
+    }
+
+    public function setPaymentProof(?string $path, ?\DateTimeImmutable $uploadedAt): static
+    {
+        $this->paymentProofPath = $path;
+        $this->paymentProofUploadedAt = $uploadedAt;
+        $this->paymentProofStatus = $path !== null ? 'pending' : 'none';
+        $this->paymentRejectionReason = null;
+
+        return $this;
+    }
+
+    public function markPaymentApproved(): static
+    {
+        $this->paymentProofStatus = 'approved';
+        $this->paymentRejectionReason = null;
+
+        return $this;
+    }
+
+    public function markPaymentRejected(?string $reason): static
+    {
+        $this->paymentProofStatus = 'rejected';
+        $this->paymentRejectionReason = $reason;
+
+        return $this;
+    }
+
+    public function getRecoveryKeyHash(): ?string
+    {
+        return $this->recoveryKeyHash;
+    }
+
+    public function setRecoveryKeyHash(?string $recoveryKeyHash): static
+    {
+        $this->recoveryKeyHash = $recoveryKeyHash;
+
+        return $this;
+    }
+
+    /** `true` una vez que el negocio fijó contraseña Y clave de recuperación (configuración inicial completa). */
+    public function isSetupComplete(): bool
+    {
+        return $this->isPasswordSet() && $this->recoveryKeyHash !== null;
+    }
+
+    public function getFailedKeyAttempts(): int
+    {
+        return $this->failedKeyAttempts;
+    }
+
+    public function setFailedKeyAttempts(int $failedKeyAttempts): static
+    {
+        $this->failedKeyAttempts = $failedKeyAttempts;
+
+        return $this;
+    }
+
+    public function isAccountLocked(): bool
+    {
+        return $this->accountLocked;
+    }
+
+    public function setAccountLocked(bool $accountLocked): static
+    {
+        $this->accountLocked = $accountLocked;
+
+        return $this;
+    }
+
+    /**
+     * Reinicia por completo el acceso del negocio (acción del admin "Reiniciar acceso"):
+     * borra contraseña y clave, limpia el contador de intentos y el bloqueo, y lo regresa
+     * al estado de "primera vez" sin que el admin llegue a conocer ninguna credencial.
+     */
+    public function resetAccess(): static
+    {
+        $this->password = null;
+        $this->recoveryKeyHash = null;
+        $this->failedKeyAttempts = 0;
+        $this->accountLocked = false;
 
         return $this;
     }
@@ -531,35 +854,6 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
             // set the owning side to null (unless already changed)
             if ($loyaltyCard->getBusiness() === $this) {
                 $loyaltyCard->setBusiness(null);
-            }
-        }
-
-        return $this;
-    }
-
-    /**
-     * @return Collection<int, Customer>
-     */
-    public function getCustomers(): Collection
-    {
-        return $this->customers;
-    }
-
-    public function addCustomer(Customer $customer): static
-    {
-        if (!$this->customers->contains($customer)) {
-            $this->customers->add($customer);
-            $customer->setBusiness($this);
-        }
-
-        return $this;
-    }
-
-    public function removeCustomer(Customer $customer): static
-    {
-        if ($this->customers->removeElement($customer)) {
-            if ($customer->getBusiness() === $this) {
-                $customer->setBusiness(null);
             }
         }
 

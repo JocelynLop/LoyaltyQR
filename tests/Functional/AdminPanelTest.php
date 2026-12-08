@@ -75,7 +75,7 @@ class AdminPanelTest extends WebTestCase
         $this->assertStringContainsString('Credenciales no válidas', (string) $this->client->getResponse()->getContent());
     }
 
-    public function testAdminCreatedBusinessMustActivateViaLinkBeforeLoggingIn(): void
+    public function testAdminCreatedBusinessMustSetUpPasswordBeforeLoggingIn(): void
     {
         $admin = $this->createAdmin('admin2@example.com', 'adminpass123');
         $this->client->loginUser($admin, 'admin');
@@ -83,9 +83,10 @@ class AdminPanelTest extends WebTestCase
         $crawler = $this->client->request('GET', '/admin/negocios/nuevo');
         $this->assertResponseIsSuccessful();
 
-        $form = $crawler->selectButton('Crear negocio y generar enlace')->form([
+        $form = $crawler->selectButton('Crear negocio')->form([
             'admin_business[businessName]' => 'Negocio Activación',
-            'admin_business[email]' => 'activacion@example.com',
+            'admin_business[username]' => 'negocio_activacion',
+            'admin_business[whatsapp]' => '2291234567',
         ]);
         $this->client->submit($form);
 
@@ -93,42 +94,41 @@ class AdminPanelTest extends WebTestCase
         $content = (string) $this->client->getResponse()->getContent();
         $this->assertStringContainsString('¡Negocio creado!', $content);
 
-        $business = $this->em->getRepository(Business::class)->findOneBy(['email' => 'activacion@example.com']);
+        $business = $this->em->getRepository(Business::class)->findOneBy(['username' => 'negocio_activacion']);
         $this->assertNotNull($business, 'El admin debe poder crear el negocio.');
-        $this->assertNotNull($business->getResetTokenHash(), 'Debe generarse un token de activación.');
+        $this->assertFalse($business->isPasswordSet(), 'El negocio no debe tener contraseña hasta configurarla él mismo.');
 
-        // Antes de activar, la contraseña persistida es un hash aleatorio inutilizable:
-        // cualquier intento de login, con cualquier contraseña, debe rechazarse.
+        // Primer intento de login (solo con el usuario, sin contraseña real todavía): debe
+        // desviarlo a configurar su cuenta, nunca rechazarlo como credenciales inválidas.
         $this->client->getCookieJar()->clear();
         $loginCrawler = $this->client->request('GET', '/login');
         $loginForm = $loginCrawler->selectButton('Entrar')->form([
-            'identifier' => 'activacion@example.com',
+            'identifier' => 'negocio_activacion',
             'password' => 'cualquier-cosa',
         ]);
         $this->client->submit($loginForm);
-        $this->assertResponseRedirects('/login');
+        $this->assertResponseRedirects('/negocio/configurar');
         $this->client->followRedirect();
-        $this->assertStringContainsString('Credenciales no válidas', (string) $this->client->getResponse()->getContent());
+        $this->assertStringContainsString('Configura tu cuenta', (string) $this->client->getResponse()->getContent());
 
-        // Extrae el token real del enlace de activación mostrado en la pantalla de confirmación.
-        $this->assertMatchesRegularExpression('~/recuperar/([a-f0-9]{64})~', $content);
-        preg_match('~/recuperar/([a-f0-9]{64})~', $content, $matches);
-        $token = $matches[1];
-
-        $confirmCrawler = $this->client->request('GET', '/recuperar/' . $token);
-        $this->assertResponseIsSuccessful();
-        $confirmForm = $confirmCrawler->selectButton('Guardar nueva contraseña')->form([
+        $setupForm = $this->client->getCrawler()->selectButton('Guardar y entrar a mi panel')->form([
             'password' => 'nuevacontrasena123',
             'password_confirm' => 'nuevacontrasena123',
+            'recovery_key' => 'A7K2',
+            'recovery_key_confirm' => 'A7K2',
         ]);
-        $this->client->submit($confirmForm);
-        $this->assertResponseIsSuccessful();
+        $this->client->submit($setupForm);
+        $this->assertResponseRedirects('/dashboard');
 
-        // Ahora sí debe poder loguearse con la contraseña recién elegida.
+        $freshEm = static::getContainer()->get(EntityManagerInterface::class);
+        $reloaded = $freshEm->getRepository(Business::class)->find($business->getId());
+        $this->assertTrue($reloaded->isSetupComplete(), 'Tras el formulario, el negocio debe tener contraseña y clave de recuperación.');
+
+        // Ahora sí debe poder volver a loguearse normalmente con la contraseña recién elegida.
         $this->client->getCookieJar()->clear();
         $loginCrawler = $this->client->request('GET', '/login');
         $loginForm = $loginCrawler->selectButton('Entrar')->form([
-            'identifier' => 'activacion@example.com',
+            'identifier' => 'negocio_activacion',
             'password' => 'nuevacontrasena123',
         ]);
         $this->client->submit($loginForm);
@@ -193,7 +193,7 @@ class AdminPanelTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/login');
         $form = $crawler->selectButton('Entrar')->form([
-            'identifier' => 'suspendido@example.com',
+            'identifier' => $business->getUsername(),
             'password' => 'password123',
         ]);
         $this->client->submit($form);
@@ -212,7 +212,7 @@ class AdminPanelTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/login');
         $form = $crawler->selectButton('Entrar')->form([
-            'identifier' => 'suspendido-rm@example.com',
+            'identifier' => $business->getUsername(),
             'password' => 'password123',
         ]);
         $form['_remember_me']->tick();
@@ -313,7 +313,7 @@ class AdminPanelTest extends WebTestCase
         $crawler = $this->client->request('GET', '/admin/cuenta');
         $form = $crawler->selectButton('Guardar cambios')->form([
             'email' => 'cuenta-nueva@example.com',
-            'name' => 'Admin Actualizado',
+            'current_password' => 'passwordOriginal',
             'password' => 'passwordNuevo123',
             'password_confirm' => 'passwordNuevo123',
         ]);
@@ -325,7 +325,6 @@ class AdminPanelTest extends WebTestCase
 
         $reloaded = $this->em->getRepository(AdminUser::class)->find($admin->getId());
         $this->assertSame('cuenta-nueva@example.com', $reloaded->getEmail());
-        $this->assertSame('Admin Actualizado', $reloaded->getName());
 
         $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
         $this->assertTrue($hasher->isPasswordValid($reloaded, 'passwordNuevo123'));
@@ -339,6 +338,7 @@ class AdminPanelTest extends WebTestCase
         $crawler = $this->client->request('GET', '/admin/cuenta');
         $form = $crawler->selectButton('Guardar cambios')->form([
             'email' => 'cuenta2@example.com',
+            'current_password' => 'passwordOriginal',
             'password' => '',
             'password_confirm' => '',
         ]);
@@ -360,6 +360,7 @@ class AdminPanelTest extends WebTestCase
         $crawler = $this->client->request('GET', '/admin/cuenta');
         $form = $crawler->selectButton('Guardar cambios')->form([
             'email' => 'existente@example.com',
+            'current_password' => 'password123',
         ]);
         $this->client->submit($form);
 
@@ -378,6 +379,7 @@ class AdminPanelTest extends WebTestCase
         $crawler = $this->client->request('GET', '/admin/cuenta');
         $form = $crawler->selectButton('Guardar cambios')->form([
             'email' => 'cuenta4@example.com',
+            'current_password' => 'passwordOriginal',
             'password' => 'algoNuevo123',
             'password_confirm' => 'otraCosa456',
         ]);
@@ -389,6 +391,27 @@ class AdminPanelTest extends WebTestCase
         $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
         $reloaded = $this->em->getRepository(AdminUser::class)->find($admin->getId());
         $this->assertTrue($hasher->isPasswordValid($reloaded, 'passwordOriginal'), 'La contraseña no debe cambiar si la confirmación no coincide.');
+    }
+
+    public function testAdminAccountUpdateRejectsWrongCurrentPassword(): void
+    {
+        // Evita que alguien con la sesión abierta (pero sin saber la contraseña) cambie
+        // el correo o la contraseña de acceso del admin.
+        $admin = $this->createAdmin('cuenta5@example.com', 'passwordOriginal');
+        $this->client->loginUser($admin, 'admin');
+
+        $crawler = $this->client->request('GET', '/admin/cuenta');
+        $form = $crawler->selectButton('Guardar cambios')->form([
+            'email' => 'secuestrada@example.com',
+            'current_password' => 'noEsLaCorrecta',
+        ]);
+        $this->client->submit($form);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('contraseña actual no es correcta', (string) $this->client->getResponse()->getContent());
+
+        $reloaded = $this->em->getRepository(AdminUser::class)->find($admin->getId());
+        $this->assertSame('cuenta5@example.com', $reloaded->getEmail(), 'El correo no debe cambiar si la contraseña actual es incorrecta.');
     }
 
     private function createAdmin(string $email, string $plainPassword): AdminUser
@@ -427,8 +450,10 @@ class AdminPanelTest extends WebTestCase
         $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
 
         $business = new Business();
+        $business->setUsername((string) strstr($email, '@', true));
         $business->setEmail($email);
         $business->setBusinessName('Negocio ' . substr(md5($email), 0, 6));
+        $business->setWhatsapp('2291234567');
         $business->setPrimaryColor('#1e3a8a');
         $business->setPassword($hasher->hashPassword($business, $plainPassword));
 

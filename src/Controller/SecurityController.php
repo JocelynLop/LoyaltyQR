@@ -3,7 +3,6 @@
 namespace App\Controller;
 
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
@@ -11,23 +10,22 @@ use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
 /**
  * Controlador de autenticación dedicado (`/login` y `/logout`).
  *
- * Renderiza el formulario unificado de inicio de sesión (un solo campo identificador +
- * contraseña, sin distinguir Empresa/Cliente de antemano; ver `BusinessAuthenticator`)
- * y define el punto de cierre de sesión interceptado automáticamente por Symfony Security.
+ * Renderiza el formulario de inicio de sesión de NEGOCIOS (usuario + contraseña; ver
+ * `BusinessAuthenticator`) y define el punto de cierre de sesión interceptado
+ * automáticamente por Symfony Security. Los clientes usan `/acceso`
+ * (`CustomerAuthController`), sin contraseña.
  */
 class SecurityController extends AbstractController
 {
     /**
-     * Muestra el formulario unificado de inicio de sesión y gestiona errores previos.
+     * Muestra el formulario de inicio de sesión de negocios y gestiona errores previos.
      * Todos los envíos POST son interceptados por `BusinessAuthenticator`.
      */
     #[Route(path: '/login', name: 'app_login')]
-    public function login(Request $request, AuthenticationUtils $authenticationUtils): Response
+    public function login(AuthenticationUtils $authenticationUtils): Response
     {
         $error = $authenticationUtils->getLastAuthenticationError();
         $lastUsername = $authenticationUtils->getLastUsername();
-
-        CustomerPortalController::clearCustomerSessions($request->getSession());
 
         $response = $this->render('security/login.html.twig', [
             'last_username' => $lastUsername,

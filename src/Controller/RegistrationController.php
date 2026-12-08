@@ -22,6 +22,6 @@ class RegistrationController extends AbstractController
     {
         $this->addFlash('error', 'El registro de negocios ahora lo gestiona el administrador. Contáctanos para darte de alta.');
 
-        return $this->redirectToRoute('app_home');
+        return $this->redirectToRoute('app_login');
     }
 }

@@ -51,7 +51,7 @@ class CriticalFlowsTest extends WebTestCase
         // conserva para no dejar un 404, pero redirige sin persistir nada.
         $this->client->request('GET', '/register');
 
-        $this->assertResponseRedirects('/');
+        $this->assertResponseRedirects('/login');
         $this->client->followRedirect();
         $this->assertResponseIsSuccessful();
         $this->assertStringContainsString(
@@ -88,7 +88,7 @@ class CriticalFlowsTest extends WebTestCase
         $this->assertTrue($program->isActive());
     }
 
-    public function testCustomerCanRegisterAndThenLogInWithSamePassword(): void
+    public function testCustomerCanRegisterAndIsRecognizedAutomaticallyAfterward(): void
     {
         $business = $this->createBusiness('negocio@example.com', 'password123');
         $program = $this->createProgram($business, requiredStamps: 3);
@@ -96,35 +96,37 @@ class CriticalFlowsTest extends WebTestCase
         $crawler = $this->client->request('GET', '/p/' . $program->getQrToken());
         $this->assertResponseIsSuccessful();
 
+        // Desde F3 no hay contraseña: el registro solo pide nombre y WhatsApp (el correo
+        // es opcional según la configuración del negocio) y autentica de inmediato con
+        // una cookie de "dispositivo recordado".
         $form = $crawler->selectButton('Obtener mi tarjeta')->form();
         $form['name'] = 'Cliente Automatizado';
         $form['phone'] = '5511112222';
-        $form['email'] = 'cliente@example.com';
-        $form['password'] = 'clientepass';
-        $form['password_confirm'] = 'clientepass';
         $this->client->submit($form);
 
         $this->assertResponseRedirects();
         $this->client->followRedirect();
         $this->assertResponseIsSuccessful();
 
-        $customer = $this->em->getRepository(Customer::class)->findOneBy(['email' => 'cliente@example.com']);
+        $customer = $this->em->getRepository(Customer::class)->findOneBy(['phone' => '5511112222']);
         $this->assertNotNull($customer, 'El cliente debe quedar persistido tras registrarse desde el QR.');
 
         $card = $this->em->getRepository(LoyaltyCard::class)->findOneBy(['customer' => $customer, 'program' => $program]);
         $this->assertNotNull($card, 'Debe emitirse una tarjeta para el programa escaneado.');
 
-        // Cierra sesión de cliente (vuelve a estado anónimo) y confirma que el login funciona con la misma contraseña.
-        $this->client->getCookieJar()->clear();
-        $crawler = $this->client->request('GET', '/negocio/' . $business->getId() . '/cliente');
-        $form = $crawler->selectButton('Ver mis tarjetas')->form([
-            'identifier' => 'cliente@example.com',
-            'password' => 'clientepass',
-        ]);
-        $this->client->submit($form);
-        $this->client->followRedirect();
-
+        // Sin cerrar sesión (misma cookie de dispositivo recordado): el portal del negocio
+        // debe reconocerlo solo, sin pedir ningún dato de nuevo.
+        $this->client->request('GET', '/negocio/' . $business->getId() . '/cliente');
         $this->assertResponseIsSuccessful();
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringNotContainsString('Necesitas iniciar sesión', $content);
+        $this->assertStringContainsString($business->getBusinessName(), $content);
+
+        // Y volver a escanear el mismo QR del programa tampoco debe mostrar el formulario:
+        // debe abrir la tarjeta ya emitida directamente.
+        $this->client->request('GET', '/p/' . $program->getQrToken());
+        $this->assertResponseRedirects();
+        $this->client->followRedirect();
         $this->assertStringContainsString('Cliente Automatizado', (string) $this->client->getResponse()->getContent());
     }
 
@@ -215,7 +217,7 @@ class CriticalFlowsTest extends WebTestCase
         $this->assertSame(0, $cardA->getCurrentStamps(), 'La tarjeta del negocio A no debe modificarse.');
     }
 
-    public function testSameEmailInTwoBusinessesStaysIsolated(): void
+    public function testSamePhoneAcrossTwoBusinessesSharesIdentityButCardsStayIsolated(): void
     {
         $businessA = $this->createBusiness('negocio-x@example.com', 'password123');
         $programA = $this->createProgram($businessA, requiredStamps: 5);
@@ -223,32 +225,25 @@ class CriticalFlowsTest extends WebTestCase
         $businessB = $this->createBusiness('negocio-y@example.com', 'password123');
         $programB = $this->createProgram($businessB, requiredStamps: 5);
 
-        // La misma persona se registra en ambos negocios con contraseñas distintas.
-        $this->registerCustomerViaPortal($programA, 'Cliente Compartido', '5500001111', 'compartido@example.com', 'passwordA');
+        // Desde F3 el teléfono es la identidad GLOBAL del cliente: la misma persona que se
+        // registra en dos negocios distintos (cada vez desde un dispositivo "nuevo", sin la
+        // cookie del anterior) debe reutilizar la misma cuenta, no crear una por negocio.
+        $this->registerCustomerViaPortal($programA, 'Cliente Compartido', '5500001111', 'compartido@example.com');
         $this->client->getCookieJar()->clear();
-        $this->registerCustomerViaPortal($programB, 'Cliente Compartido', '5500001111', 'compartido@example.com', 'passwordB');
+        $this->registerCustomerViaPortal($programB, 'Cliente Compartido', '5500001111', 'compartido@example.com');
 
-        $customers = $this->em->getRepository(Customer::class)->findBy(['email' => 'compartido@example.com']);
-        $this->assertCount(2, $customers, 'Deben existir dos cuentas de cliente independientes, una por negocio.');
+        $customers = $this->em->getRepository(Customer::class)->findBy(['phone' => '5500001111']);
+        $this->assertCount(1, $customers, 'El teléfono es la identidad global: debe reutilizarse la misma cuenta de cliente.');
 
-        $customerA = null;
-        $customerB = null;
-        foreach ($customers as $customer) {
-            if ($customer->getBusiness()->getId() === $businessA->getId()) {
-                $customerA = $customer;
-            } elseif ($customer->getBusiness()->getId() === $businessB->getId()) {
-                $customerB = $customer;
-            }
-        }
-        $this->assertNotNull($customerA);
-        $this->assertNotNull($customerB);
-        $this->assertNotSame($customerA->getId(), $customerB->getId());
-
-        $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
-        $this->assertTrue($hasher->isPasswordValid($customerA, 'passwordA'));
-        $this->assertFalse(
-            $hasher->isPasswordValid($customerA, 'passwordB'),
-            'La contraseña de la cuenta del negocio B nunca debe validar contra la cuenta del negocio A.',
+        $customer = $customers[0];
+        $cardA = $this->em->getRepository(LoyaltyCard::class)->findOneBy(['business' => $businessA, 'customer' => $customer]);
+        $cardB = $this->em->getRepository(LoyaltyCard::class)->findOneBy(['business' => $businessB, 'customer' => $customer]);
+        $this->assertNotNull($cardA, 'Debe emitirse una tarjeta propia en el negocio A.');
+        $this->assertNotNull($cardB, 'Debe emitirse una tarjeta propia en el negocio B.');
+        $this->assertNotSame(
+            $cardA->getId(),
+            $cardB->getId(),
+            'Aunque el cliente es el mismo, cada negocio debe tener su propia tarjeta (sellos independientes).',
         );
     }
 
@@ -257,8 +252,10 @@ class CriticalFlowsTest extends WebTestCase
         $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
 
         $business = new Business();
+        $business->setUsername((string) strstr($email, '@', true));
         $business->setEmail($email);
         $business->setBusinessName('Negocio ' . substr(md5($email), 0, 6));
+        $business->setWhatsapp('2291234567');
         $business->setPrimaryColor('#1e3a8a');
         $business->setPassword($hasher->hashPassword($business, $plainPassword));
 
@@ -286,14 +283,10 @@ class CriticalFlowsTest extends WebTestCase
 
     private function createCardWithCustomer(Business $business, RewardProgram $program, string $email): LoyaltyCard
     {
-        $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
-
         $customer = new Customer();
-        $customer->setBusiness($business);
         $customer->setName('Cliente de prueba');
-        $customer->setPhone('5500000000');
+        $customer->setPhone(str_pad((string) (crc32($email) % 10000000000), 10, '5', STR_PAD_LEFT));
         $customer->setEmail($email);
-        $customer->setPassword($hasher->hashPassword($customer, 'clientepass'));
         $this->em->persist($customer);
 
         $card = new LoyaltyCard();
@@ -386,15 +379,12 @@ class CriticalFlowsTest extends WebTestCase
         string $name,
         string $phone,
         string $email,
-        string $password,
     ): void {
         $crawler = $this->client->request('GET', '/p/' . $program->getQrToken());
         $form = $crawler->selectButton('Obtener mi tarjeta')->form();
         $form['name'] = $name;
         $form['phone'] = $phone;
         $form['email'] = $email;
-        $form['password'] = $password;
-        $form['password_confirm'] = $password;
         $this->client->submit($form);
         $this->assertResponseRedirects();
     }

@@ -1,0 +1,13 @@
+{#
+    Registro del service worker mínimo (`public/sw.js`) para las vistas de cliente.
+    Solo cachea el "app shell" estático (CSS/JS/iconos) y sirve `offline.html` en
+    navegación sin red; nunca cachea HTML dinámico (tarjeta, saldo de sellos), para no
+    arriesgar mostrar datos viejos de sellos/canjes.
+#}
+<script>
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('{{ asset('sw.js') }}').catch(() => {});
+        });
+    }
+</script>

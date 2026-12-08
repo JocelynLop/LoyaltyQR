@@ -22,6 +22,17 @@ class LoyaltyCardRepository extends ServiceEntityRepository
         parent::__construct($registry, LoyaltyCard::class);
     }
 
+    /** Clientes distintos (sin duplicar por tener varias tarjetas) con al menos una tarjeta en el negocio. */
+    public function countDistinctCustomersForBusiness(Business $business): int
+    {
+        return (int) $this->createQueryBuilder('lc')
+            ->select('COUNT(DISTINCT lc.customer)')
+            ->andWhere('lc.business = :business')
+            ->setParameter('business', $business)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
     /**
      * Encuentra las tarjetas de un negocio que llevan al menos `$daysThreshold` días sin actividad.
      *
@@ -108,7 +119,6 @@ class LoyaltyCardRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('lc')
             ->innerJoin('lc.customer', 'c')
             ->andWhere('lc.business = :business')
-            ->andWhere('c.business = :business')
             ->andWhere('LOWER(c.email) = :email OR c.phone = :phone')
             ->setParameter('business', $business)
             ->setParameter('email', mb_strtolower($clean))

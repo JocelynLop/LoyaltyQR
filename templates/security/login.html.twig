@@ -1,11 +1,10 @@
 {% extends 'base.html.twig' %}
 
 {#
-    Pantalla dedicada de inicio de sesión (`/login` — `SecurityController::login`).
-    Formulario unificado de login: un único campo identificador (correo o teléfono) +
-    contraseña, sin distinguir Empresa/Cliente de antemano. Envía POST a `app_login`
-    (interceptado por `BusinessAuthenticator`, que detecta automáticamente si el
-    identificador corresponde a una cuenta de negocio o de cliente).
+    Pantalla dedicada de inicio de sesión de NEGOCIOS (`/login` — `SecurityController::login`).
+    Usuario + contraseña (ver `BusinessAuthenticator`). Los clientes ya no usan
+    contraseña: su acceso vive en `/acceso` (enlace mágico o vinculación en mostrador) y
+    normalmente ni siquiera ven esta pantalla (su dispositivo recordado los autentica solo).
     Comparte la lógica interactiva con `/` mediante `public/js/login.js`.
     Variables recibidas: `last_username`, `error`.
 #}
@@ -49,8 +48,16 @@
 
             <div class="login-header">
                 <h1 class="login-title lq-font-display">Bienvenido de nuevo</h1>
-                <p class="login-subtitle">Ingresa tu correo o teléfono y tu contraseña.</p>
+                <p class="login-subtitle">Acceso de negocios: ingresa tu usuario y tu contraseña.</p>
             </div>
+
+            {% for label, messages in app.flashes %}
+                {% for message in messages %}
+                    <div class="login-alert login-alert--{{ label == 'error' ? 'error' : 'info' }}" role="status">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endfor %}
 
             {% if error %}
                 <div class="login-alert login-alert--error" role="alert">
@@ -67,7 +74,7 @@
 
             <form method="post" action="{{ path('app_login') }}" class="login-form js-submit-lock" id="loginForm">
                 <div class="login-field">
-                    <label for="loginIdentifier" class="login-label">Correo electrónico o teléfono</label>
+                    <label for="loginIdentifier" class="login-label">Usuario</label>
                     <input
                         type="text"
                         value="{{ last_username }}"
@@ -75,7 +82,7 @@
                         id="loginIdentifier"
                         autocomplete="username"
                         required
-                        placeholder="tu@correo.com o 5512345678"
+                        placeholder="usuario-de-tu-negocio"
                         class="login-input"
                     >
                 </div>
@@ -118,13 +125,11 @@
             </form>
 
             <p class="login-footer-text">
-                <a href="{{ path('app_business_reset_request') }}" class="login-link">¿Olvidaste tu contraseña de negocio?</a>
-                ·
-                <a href="{{ path('app_customer_reset_request') }}" class="login-link">¿Olvidaste tu contraseña de cliente?</a>
+                <a href="{{ path('app_business_recovery') }}" class="login-link">¿Olvidaste tu contraseña de negocio?</a>
             </p>
 
             <p class="login-footer-text">
-                ¿Primera vez en un negocio? Escanea su código QR en el local para registrarte.
+                ¿Eres cliente? <a href="{{ path('app_customer_access') }}" class="login-link">Entra aquí</a> — no necesitas contraseña.
             </p>
         </div>
     </main>

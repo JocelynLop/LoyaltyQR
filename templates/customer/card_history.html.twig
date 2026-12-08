@@ -1,0 +1,66 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Historial completo paginado de movimientos de una tarjeta (`/tarjeta/{cardToken}/historial`
+    — `CustomerPortalController::cardHistory`, botón "Ver todo" de `card.html.twig`).
+    Variables: `card`, `business`, `transactions` (20 por página), `pagination` (page, totalPages).
+#}
+
+{% block title %}Historial — {{ business.businessName }}{% endblock %}
+
+{% block page_stylesheets %}
+    {% include 'customer/_pwa_head.html.twig' %}
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261207">
+{% endblock %}
+
+{% block body %}
+<div class="cust-page cust-page--card">
+    <div class="cust-shell">
+        <div class="cust-back-row">
+            <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" class="cust-link cust-back-link">← Volver a mi tarjeta</a>
+        </div>
+
+        <section class="cust-card">
+            <div class="card-history-head">
+                <h1 class="card-history-title lq-font-display">Historial de {{ business.businessName }}</h1>
+            </div>
+
+            {% if transactions is empty %}
+                <div class="cust-empty">
+                    <p class="cust-empty-title lq-font-display">Sin movimientos todavía</p>
+                </div>
+            {% else %}
+                <ul class="card-history-list">
+                    {% for tx in transactions %}
+                        <li class="card-history-item">
+                            <div>
+                                <span class="card-history-note">{{ tx.note ?: (tx.type == 'redeem' ? 'Recompensa canjeada' : 'Sello agregado') }}</span>
+                                <span class="card-history-date">{{ tx.createdAt ? tx.createdAt|date('d/m/Y H:i') : '' }}</span>
+                            </div>
+                            <strong class="card-history-delta {{ tx.stampsDelta < 0 ? 'is-negative' : 'is-positive' }}">
+                                {{ tx.stampsDelta > 0 ? '+' ~ tx.stampsDelta : tx.stampsDelta }}
+                            </strong>
+                        </li>
+                    {% endfor %}
+                </ul>
+
+                {% if pagination.totalPages > 1 %}
+                    <nav class="cust-footer-links" aria-label="Paginación de historial">
+                        {% if pagination.page > 1 %}
+                            <a href="{{ path('app_customer_card_history', {cardToken: card.cardToken, page: pagination.page - 1}) }}" class="cust-link">← Más recientes</a>
+                        {% endif %}
+                        <span class="cust-field-hint">Página {{ pagination.page }} de {{ pagination.totalPages }}</span>
+                        {% if pagination.page < pagination.totalPages %}
+                            <a href="{{ path('app_customer_card_history', {cardToken: card.cardToken, page: pagination.page + 1}) }}" class="cust-link">Más antiguas →</a>
+                        {% endif %}
+                    </nav>
+                {% endif %}
+            {% endif %}
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block page_javascripts %}
+    {% include 'customer/_pwa_register.html.twig' %}
+{% endblock %}
