@@ -2,8 +2,10 @@
 
 {#
     Cuenta propia del administrador (`/admin/cuenta` — `AdminAccountController::index`).
-    Permite cambiar correo, nombre y/o contraseña; la contraseña es opcional (vacía =
-    conservar la actual). Variables: `admin` (AdminUser autenticado), `error`.
+    Permite cambiar correo y/o contraseña; la nueva contraseña es opcional (vacía =
+    conservar la actual), pero la contraseña ACTUAL siempre es obligatoria para guardar
+    cualquier cambio (evita que alguien con la sesión abierta cambie el acceso).
+    Variables: `admin` (AdminUser autenticado), `error`.
 #}
 
 {% block title %}Mi cuenta — Panel admin{% endblock %}
@@ -50,17 +52,6 @@
                 </div>
 
                 <div class="dash-field">
-                    <label for="adminAccountName" class="dash-label">Nombre (opcional)</label>
-                    <input
-                        type="text"
-                        id="adminAccountName"
-                        name="name"
-                        value="{{ admin.name }}"
-                        class="dash-input"
-                    >
-                </div>
-
-                <div class="dash-field">
                     <label for="adminAccountPassword" class="dash-label">Nueva contraseña</label>
                     <input
                         type="password"
@@ -82,6 +73,19 @@
                         autocomplete="new-password"
                         class="dash-input"
                     >
+                </div>
+
+                <div class="dash-field">
+                    <label for="adminAccountCurrentPassword" class="dash-label">Contraseña actual</label>
+                    <input
+                        type="password"
+                        id="adminAccountCurrentPassword"
+                        name="current_password"
+                        autocomplete="current-password"
+                        required
+                        class="dash-input"
+                    >
+                    <p class="admin-field-help">Requerida para guardar cualquier cambio en esta página.</p>
                 </div>
 
                 <input type="hidden" name="_token" value="{{ csrf_token('admin_account_update') }}">

@@ -46,7 +46,7 @@
                         id="adminSearch"
                         name="q"
                         value="{{ search }}"
-                        placeholder="Nombre o correo del negocio..."
+                        placeholder="Nombre o usuario del negocio..."
                         class="dash-input"
                     >
                 </div>
@@ -70,7 +70,8 @@
                         <thead>
                             <tr>
                                 <th>Negocio</th>
-                                <th>Correo</th>
+                                <th>Usuario</th>
+                                <th>Plan</th>
                                 <th>Programas activos</th>
                                 <th>Tarjetas</th>
                                 <th>Estado</th>
@@ -83,7 +84,8 @@
                                 {% set business = row.business %}
                                 <tr>
                                     <td class="dash-td-strong">{{ business.businessName }}</td>
-                                    <td>{{ business.email }}</td>
+                                    <td>{{ business.username }}</td>
+                                    <td>{{ business.plan ? business.plan.name : 'Sin plan' }}</td>
                                     <td>{{ row.activePrograms }}{{ business.programLimit is not null ? ' / ' ~ business.programLimit : '' }}</td>
                                     <td>{{ row.cardCount }}</td>
                                     <td>

@@ -13,9 +13,11 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Permite al administrador autenticado actualizar su propio correo, nombre y/o
- * contraseña desde dentro del panel (`/admin/cuenta`), sin pasar por la consola.
- * La contraseña es opcional en el formulario: dejarla vacía conserva la actual.
+ * Permite al administrador autenticado actualizar su propio correo y/o contraseña
+ * desde dentro del panel (`/admin/cuenta`), sin pasar por la consola. La nueva
+ * contraseña es opcional en el formulario: dejarla vacía conserva la actual. La
+ * contraseña ACTUAL siempre es obligatoria para guardar cualquier cambio: evita que
+ * alguien que encuentre la sesión abierta cambie el correo o la contraseña de acceso.
  */
 #[IsGranted('ROLE_ADMIN')]
 class AdminAccountController extends AbstractController
@@ -39,12 +41,14 @@ class AdminAccountController extends AbstractController
                 $error = 'Token de seguridad inválido.';
             } else {
                 $email = trim((string) $request->request->get('email'));
-                $name = trim((string) $request->request->get('name'));
+                $currentPassword = (string) $request->request->get('current_password');
                 $newPassword = (string) $request->request->get('password');
                 $newPasswordConfirm = (string) $request->request->get('password_confirm');
 
                 if ($email === '') {
                     $error = 'El correo no puede estar vacío.';
+                } elseif (!$passwordHasher->isPasswordValid($admin, $currentPassword)) {
+                    $error = 'La contraseña actual no es correcta.';
                 } elseif ($newPassword !== '' && mb_strlen($newPassword) < self::MIN_PASSWORD_LENGTH) {
                     $error = sprintf('La nueva contraseña debe tener al menos %d caracteres.', self::MIN_PASSWORD_LENGTH);
                 } elseif ($newPassword !== $newPasswordConfirm) {
@@ -55,7 +59,6 @@ class AdminAccountController extends AbstractController
                         $error = 'Ya existe otro administrador con ese correo.';
                     } else {
                         $admin->setEmail($email);
-                        $admin->setName($name !== '' ? $name : null);
                         if ($newPassword !== '') {
                             $admin->setPassword($passwordHasher->hashPassword($admin, $newPassword));
                         }

@@ -4,6 +4,13 @@
  * tabla en vivo de tarjetas (`_cards_table.html.twig` con animación `.is-new-row`),
  * módulo de personalización en 2 columnas, historial de movimientos, inactivos/WhatsApp y escáner QR.
  */
+/*
+ * Layout de la cabecera (`<header class="dash-topbar">`, ver `_topbar.html.twig` de
+ * admin/negocio): en móvil/tablet es una barra superior sticky; desde 1024px se
+ * convierte en un sidebar fijo de ancho completo de pantalla (`.dash-page` pasa a
+ * fila). Los hijos directos (brand, nav, acciones, banner de vencimiento) se
+ * reordenan con `order` según el breakpoint, sin duplicar marcado.
+ */
 .dash-page {
     min-height: 100vh;
     padding-bottom: 56px;
@@ -13,25 +20,19 @@
     position: sticky;
     top: 0;
     z-index: 20;
-    background: rgba(255, 255, 255, 0.92);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 16px;
+    background: color-mix(in srgb, var(--lq-bg-surface) 92%, transparent);
     backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--lq-border-color);
 }
 
-.dash-topbar-inner {
-    max-width: 1120px;
-    margin: 0 auto;
-    padding: 12px 16px;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-}
-
 .dash-expiry-banner {
-    max-width: 1120px;
-    margin: 0 auto;
+    order: 2;
     padding: 10px 16px;
+    margin: 0 -16px;
     background: var(--lq-warning-bg);
     border-top: 1px solid var(--lq-warning-border);
     border-bottom: 1px solid var(--lq-warning-border);
@@ -42,6 +43,7 @@
 }
 
 .dash-business-meta {
+    order: 0;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -54,7 +56,7 @@
     height: 38px;
     border-radius: 11px;
     background: var(--lq-brand-color);
-    color: #ffffff;
+    color: var(--lq-text-inverse);
     font-size: 13px;
     font-weight: 700;
     display: inline-flex;
@@ -87,6 +89,7 @@
 }
 
 .dash-actions {
+    order: 1;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -119,7 +122,7 @@
 
 .dash-btn--primary {
     background: var(--lq-brand-color);
-    color: #ffffff;
+    color: var(--lq-text-inverse);
 }
 
 .dash-btn--primary:hover {
@@ -143,6 +146,7 @@
     display: flex;
     flex-direction: column;
     gap: 32px;
+    width: 100%;
 }
 
 .dash-stats {
@@ -215,7 +219,7 @@
 
 .dash-empty {
     background: var(--lq-bg-surface);
-    border: 1px dashed #cbd5e1;
+    border: 1px dashed var(--lq-border-color);
     border-radius: var(--lq-radius-lg);
     padding: 36px 20px;
     text-align: center;
@@ -273,7 +277,7 @@
 
 .dash-program-foot {
     padding-top: 12px;
-    border-top: 1px solid #f1f5f9;
+    border-top: 1px solid var(--lq-border-subtle);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -301,15 +305,15 @@
 }
 
 .dash-badge--active {
-    background: #ecfdf5;
-    color: #047857;
-    border: 1px solid #a7f3d0;
+    background: var(--lq-success-bg);
+    color: var(--lq-success-text);
+    border: 1px solid var(--lq-success-border);
 }
 
 .dash-badge--inactive {
-    background: #f1f5f9;
-    color: #64748b;
-    border: 1px solid #e2e8f0;
+    background: var(--lq-bg-subtle);
+    color: var(--lq-text-muted);
+    border: 1px solid var(--lq-border-color);
 }
 
 .dash-program-card--archived {
@@ -327,7 +331,7 @@
     font-weight: 600;
     padding: 4px 10px;
     border-radius: 999px;
-    background: #f1f5f9;
+    background: var(--lq-bg-subtle);
     color: var(--lq-text-primary);
 }
 
@@ -360,7 +364,7 @@
     padding: 14px 18px;
     font-size: 14px;
     color: var(--lq-text-secondary);
-    border-bottom: 1px solid #f1f5f9;
+    border-bottom: 1px solid var(--lq-border-subtle);
 }
 
 .dash-td-strong {
@@ -382,9 +386,9 @@
 }
 
 .dash-flash--success {
-    background: #ecfdf5;
-    border: 1px solid #a7f3d0;
-    color: #065f46;
+    background: var(--lq-success-bg);
+    border: 1px solid var(--lq-success-border);
+    color: var(--lq-success-text);
 }
 
 .dash-flash--error {
@@ -481,7 +485,7 @@
 
 .dash-mini-btn--primary {
     background: var(--lq-brand-color);
-    color: #ffffff;
+    color: var(--lq-text-inverse);
 }
 
 .dash-mini-btn--primary:hover {
@@ -495,22 +499,22 @@
 }
 
 .dash-mini-btn--ghost:hover {
-    background: #f1f5f9;
+    background: var(--lq-bg-subtle);
 }
 
 .dash-mini-btn--danger {
-    background: #fef2f2;
-    color: #b91c1c;
-    border-color: #fecaca;
+    background: var(--lq-danger-bg);
+    color: var(--lq-danger-text);
+    border-color: var(--lq-danger-border);
 }
 
 .dash-mini-btn--danger:hover {
-    background: #fee2e2;
+    background: var(--lq-danger-border);
 }
 
 .dash-mini-btn--success {
-    background: #059669;
-    color: #ffffff;
+    background: var(--lq-success-solid);
+    color: var(--lq-text-inverse);
 }
 
 .dash-mini-btn--success:hover {
@@ -518,9 +522,9 @@
 }
 
 .dash-pill--ready {
-    background: #ecfdf5;
-    color: #047857;
-    border: 1px solid #a7f3d0;
+    background: var(--lq-success-bg);
+    color: var(--lq-success-text);
+    border: 1px solid var(--lq-success-border);
 }
 
 @media (min-width: 640px) {
@@ -569,18 +573,18 @@
     border-radius: 11px;
     object-fit: cover;
     border: 1px solid var(--lq-border-color);
-    background: #ffffff;
+    background: var(--lq-bg-surface);
     flex-shrink: 0;
 }
 
 .dash-nav-wrap {
-    border-top: 1px solid #f1f5f9;
-    background: rgba(248, 250, 252, 0.85);
+    order: 3;
+    margin: 0 -16px -12px;
+    border-top: 1px solid var(--lq-border-subtle);
+    background: color-mix(in srgb, var(--lq-bg-subtle) 85%, transparent);
 }
 
 .dash-nav {
-    max-width: 1120px;
-    margin: 0 auto;
     padding: 0 16px;
     display: flex;
     gap: 6px;
@@ -641,8 +645,8 @@
 }
 
 .dash-btn--success {
-    background: #059669;
-    color: #ffffff;
+    background: var(--lq-success-solid);
+    color: var(--lq-text-inverse);
     border: 0;
     cursor: pointer;
 }
@@ -724,7 +728,7 @@
 }
 
 .dash-input:focus {
-    background: #ffffff;
+    background: var(--lq-bg-surface);
     border-color: var(--lq-brand-color);
 }
 
@@ -840,7 +844,7 @@
 
 .preset-chip:hover {
     border-color: var(--lq-brand-color);
-    background: #ffffff;
+    background: var(--lq-bg-surface);
 }
 
 .preset-dots {
@@ -852,7 +856,7 @@
     width: 12px;
     height: 12px;
     border-radius: 999px;
-    border: 1px solid rgba(15, 23, 42, 0.15);
+    border: 1px solid var(--lq-border-color);
 }
 
 .color-picker-row {
@@ -867,7 +871,7 @@
     padding: 2px;
     border-radius: var(--lq-radius-sm);
     border: 1px solid var(--lq-border-color);
-    background: #ffffff;
+    background: var(--lq-bg-surface);
     cursor: pointer;
     flex-shrink: 0;
 }
@@ -905,7 +909,7 @@
 
 .option-card-input:checked + .option-card-body {
     border-color: var(--lq-brand-color);
-    background: #ffffff;
+    background: var(--lq-bg-surface);
 }
 
 .option-card-preview {
@@ -976,7 +980,7 @@
 
 .icon-option-input:checked + .icon-option-box {
     border-color: var(--lq-brand-color);
-    background: color-mix(in srgb, var(--lq-brand-color) 8%, #ffffff);
+    background: color-mix(in srgb, var(--lq-brand-color) 8%, var(--lq-bg-surface));
     color: var(--lq-brand-color);
 }
 
@@ -1014,7 +1018,7 @@
 
 .shape-option-input:checked + .shape-option-pill {
     border-color: var(--lq-brand-color);
-    background: #ffffff;
+    background: var(--lq-bg-surface);
     color: var(--lq-brand-color);
 }
 
@@ -1058,7 +1062,7 @@
     padding: 3px 8px;
     border-radius: 999px;
     border: 1px solid var(--lq-border-color);
-    background: #ffffff;
+    background: var(--lq-bg-surface);
     font-size: 11px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     cursor: pointer;
@@ -1111,7 +1115,7 @@
 .mov-mode-pill.is-active {
     background: var(--lq-brand-color);
     border-color: var(--lq-brand-color);
-    color: #ffffff;
+    color: var(--lq-text-inverse);
 }
 
 .mov-filter-fields,
@@ -1133,11 +1137,11 @@
 }
 
 .mov-delta--plus {
-    color: #059669;
+    color: var(--lq-success-text);
 }
 
 .mov-delta--minus {
-    color: #b91c1c;
+    color: var(--lq-danger-text);
 }
 
 .inact-days-badge {
@@ -1146,9 +1150,9 @@
     border-radius: 999px;
     font-size: 11px;
     font-weight: 700;
-    background: #fef3c7;
-    color: #92400e;
-    border: 1px solid #fde68a;
+    background: var(--lq-warning-bg);
+    color: var(--lq-warning-text);
+    border: 1px solid var(--lq-warning-border);
 }
 
 .inact-msg-preview {
@@ -1164,13 +1168,13 @@
 }
 
 .inact-sent-note {
-    color: #047857;
+    color: var(--lq-success-text);
     font-weight: 600;
 }
 
 .dash-mini-btn--whatsapp {
     background: #16a34a;
-    color: #ffffff;
+    color: var(--lq-text-inverse);
 }
 
 .dash-mini-btn--whatsapp:hover {
@@ -1240,15 +1244,15 @@
 }
 
 .scan-banner--ready {
-    background: #ecfdf5;
-    border: 1px solid #a7f3d0;
-    color: #065f46;
+    background: var(--lq-success-bg);
+    border: 1px solid var(--lq-success-border);
+    color: var(--lq-success-text);
 }
 
 .scan-banner--info {
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
-    color: #1e40af;
+    background: var(--lq-info-bg);
+    border: 1px solid var(--lq-info-border);
+    color: var(--lq-info-text);
 }
 
 .scan-result-card {
@@ -1297,16 +1301,16 @@
     border-radius: 999px;
     font-size: 11px;
     font-weight: 600;
-    background: #ecfdf5;
-    color: #047857;
-    border: 1px solid #a7f3d0;
+    background: var(--lq-success-bg);
+    color: var(--lq-success-text);
+    border: 1px solid var(--lq-success-border);
 }
 
 .dash-live-dot {
     width: 7px;
     height: 7px;
     border-radius: 999px;
-    background: #10b981;
+    background: var(--lq-success-solid);
     animation: lqLivePulse 2s ease-in-out infinite;
 }
 
@@ -1327,7 +1331,7 @@
 
 @keyframes lqNewRowHighlight {
     0% {
-        background-color: #d1fae5;
+        background-color: var(--lq-success-border);
     }
     100% {
         background-color: transparent;
@@ -1401,8 +1405,9 @@
 }
 
 @media (min-width: 768px) {
-    .dash-topbar-inner {
+    .dash-topbar {
         flex-direction: row;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         padding: 14px 24px;
@@ -1410,6 +1415,11 @@
 
     .dash-business-meta {
         width: auto;
+    }
+
+    .dash-expiry-banner,
+    .dash-nav-wrap {
+        flex-basis: 100%;
     }
 
     .dash-actions {
@@ -1423,5 +1433,123 @@
         padding: 9px 14px;
         font-size: 13px;
         white-space: nowrap;
+    }
+}
+
+/*
+ * Escritorio (≥1024px, mismo breakpoint que el resto del proyecto): `.dash-topbar`
+ * deja de ser una barra superior y se vuelve un sidebar fijo de alto completo;
+ * `.dash-page` pasa a fila para que `.dash-container` ocupe TODO el ancho restante
+ * (antes quedaba centrado en 1120px con espacio muerto a los costados). Este bloque
+ * va DESPUÉS del de 768px a propósito: por orden de aparición, debe ganarle en toda
+ * propiedad que ambos toquen (p. ej. `.dash-topbar` vuelve a ser columna aquí).
+ */
+@media (min-width: 1024px) {
+    .dash-page {
+        display: flex;
+        align-items: stretch;
+        padding-bottom: 0;
+    }
+
+    .dash-topbar {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        position: sticky;
+        top: 0;
+        align-self: flex-start;
+        height: 100vh;
+        width: 268px;
+        flex-shrink: 0;
+        gap: 4px;
+        padding: 28px 18px;
+        background: var(--lq-bg-surface);
+        border-bottom: 0;
+        border-right: 1px solid var(--lq-border-color);
+        backdrop-filter: none;
+        overflow-y: auto;
+    }
+
+    .dash-business-meta {
+        width: auto;
+        padding-bottom: 20px;
+        border-bottom: 1px solid var(--lq-border-subtle);
+    }
+
+    .dash-expiry-banner {
+        order: 1;
+        flex-basis: auto;
+        margin: 0;
+        border-radius: var(--lq-radius-sm);
+        border: 1px solid var(--lq-warning-border);
+    }
+
+    .dash-nav-wrap {
+        order: 2;
+        flex: 1 1 auto;
+        flex-basis: auto;
+        margin: 12px 0 0;
+        padding-top: 4px;
+        border-top: 0;
+        background: transparent;
+        overflow-y: auto;
+    }
+
+    .dash-nav {
+        padding: 0;
+        flex-direction: column;
+        gap: 2px;
+        overflow-x: visible;
+    }
+
+    .dash-nav-link {
+        padding: 10px 12px;
+        border-radius: var(--lq-radius-sm);
+        border-bottom: none;
+        border-left: 3px solid transparent;
+    }
+
+    .dash-nav-link:hover {
+        background: var(--lq-bg-subtle);
+    }
+
+    .dash-nav-link.is-active {
+        background: var(--lq-bg-subtle);
+        border-left-color: var(--lq-brand-color);
+    }
+
+    .dash-actions {
+        order: 3;
+        width: auto;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        margin-top: auto;
+        padding-top: 16px;
+        border-top: 1px solid var(--lq-border-subtle);
+    }
+
+    .dash-actions .dash-btn {
+        flex: none;
+        width: 100%;
+        justify-content: center;
+    }
+
+    .dash-actions .theme-switch {
+        justify-content: center;
+        padding: 6px 0;
+    }
+
+    .dash-container {
+        max-width: 1600px;
+        width: 100%;
+        margin: 0;
+        padding: 36px 40px 40px;
+    }
+
+    .dash-container--narrow {
+        /* Las páginas angostas (Mi cuenta, editar negocio) se centran dentro del
+           espacio que deja el sidebar, en vez de quedar pegadas a la izquierda. */
+        margin: 0 auto;
     }
 }

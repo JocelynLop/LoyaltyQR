@@ -22,4 +22,6 @@
 ###> loyalty-qr uploads ###
 /public/uploads/logos/*
 !/public/uploads/logos/.gitkeep
+/public/uploads/payment_proofs/*
+!/public/uploads/payment_proofs/.gitkeep
 ###< loyalty-qr uploads ###

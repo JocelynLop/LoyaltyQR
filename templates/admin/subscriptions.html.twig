@@ -1,0 +1,101 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Panel de suscripciones (`/admin/suscripciones` — `Admin\SubscriptionController::index`).
+    Una tarjeta por negocio activo: plan, monto, vencimiento, clientes activos y estado
+    del comprobante de pago. Variables: `rows` (array de {business, customerCount}).
+#}
+
+{% block title %}Suscripciones — Panel admin{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261206">
+{% endblock %}
+
+{% block body %}
+<div class="dash-page">
+    {% include 'admin/_topbar.html.twig' %}
+
+    <main class="dash-container">
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="dash-flash dash-flash--{{ label }}" role="status">{{ message }}</div>
+            {% endfor %}
+        {% endfor %}
+
+        <div class="dash-section-head dash-section-head--row">
+            <div>
+                <h1 class="dash-section-title lq-font-display">Suscripciones</h1>
+                <p class="dash-section-sub">Revisa comprobantes y registra pagos manualmente.</p>
+            </div>
+            <a href="{{ path('app_admin_payment_settings') }}" class="dash-btn dash-btn--ghost">Datos de pago</a>
+        </div>
+
+        {% if rows is empty %}
+            <div class="dash-empty">
+                <p class="dash-empty-title lq-font-display">Sin negocios activos</p>
+            </div>
+        {% else %}
+            <div class="dash-table-wrap">
+                <table class="dash-table">
+                    <thead>
+                        <tr>
+                            <th>Negocio</th>
+                            <th>Plan</th>
+                            <th>Monto</th>
+                            <th>Vence</th>
+                            <th>Clientes</th>
+                            <th>Comprobante</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                            {% set business = row.business %}
+                            <tr>
+                                <td class="dash-td-strong">{{ business.businessName }}</td>
+                                <td>{{ business.plan ? business.plan.name : 'Sin plan' }}</td>
+                                <td>{{ business.plan ? '$' ~ business.plan.monthlyCost : '—' }}</td>
+                                <td>{{ business.subscriptionExpiresAt ? business.subscriptionExpiresAt|date('d/m/Y') : 'Sin vencimiento' }}</td>
+                                <td>{{ row.customerCount }}{{ business.customerLimit is not null ? ' / ' ~ business.customerLimit : '' }}</td>
+                                <td>
+                                    {% if business.paymentProofStatus == 'pending' %}
+                                        <span class="dash-pill dash-pill--warning">Pendiente</span>
+                                        {% if business.paymentProofPath %}
+                                            <a href="{{ business.paymentProofPath }}" target="_blank" rel="noopener" class="dash-mini-btn dash-mini-btn--ghost">Ver</a>
+                                        {% endif %}
+                                    {% elseif business.paymentProofStatus == 'approved' %}
+                                        <span class="dash-badge dash-badge--active">Aprobado</span>
+                                    {% elseif business.paymentProofStatus == 'rejected' %}
+                                        <span class="dash-pill dash-pill--blocked">Rechazado</span>
+                                    {% else %}
+                                        Sin comprobante
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <form method="post" action="{{ path('app_admin_subscription_mark_paid', {id: business.id}) }}" class="dash-inline-form">
+                                        <input type="number" name="months" value="1" min="1" max="12" class="dash-input" style="width:60px;">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('admin_subscription_paid_' ~ business.id) }}">
+                                        <button type="submit" class="dash-mini-btn dash-mini-btn--success">Pagado</button>
+                                    </form>
+                                    <form
+                                        method="post"
+                                        action="{{ path('app_admin_subscription_mark_rejected', {id: business.id}) }}"
+                                        class="dash-inline-form"
+                                        onsubmit="var r = prompt('Motivo del rechazo (opcional):'); if (r === null) return false; this.querySelector('[name=reason]').value = r; return true;"
+                                    >
+                                        <input type="hidden" name="reason" value="">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('admin_subscription_reject_' ~ business.id) }}">
+                                        <button type="submit" class="dash-mini-btn dash-mini-btn--ghost">Rechazar</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </main>
+</div>
+{% endblock %}

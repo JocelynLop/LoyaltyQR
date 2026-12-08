@@ -26,7 +26,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 /**
  * Controlador principal del panel administrativo de negocios (`/dashboard/*`).
  *
- * Requiere rol `ROLE_USER` (cuenta `Business` autenticada) y centraliza:
+ * Requiere rol `ROLE_BUSINESS` (cuenta `Business` autenticada) y centraliza:
  * - Resumen principal y generación de QR por programa (`index`).
  * - Endpoint JSON de actualización en tiempo real (`liveData`) basado en firma SHA-1.
  * - Personalización de marca, logotipo, tarjeta y plantilla de WhatsApp (`customization`).
@@ -35,7 +35,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * - Escáner y verificación de tarjetas QR del cliente (`scan`).
  * - Otorgamiento de sellos (`addStamp`) y canje único de recompensas (`redeemCard`) con bloqueo pesimista.
  */
-#[IsGranted('ROLE_USER')]
+#[IsGranted('ROLE_BUSINESS')]
 class BusinessDashboardController extends AbstractController
 {
     /**
@@ -641,11 +641,7 @@ class BusinessDashboardController extends AbstractController
 
             if ($lookupToken !== '') {
                 $candidate = $cardRepository->findOneBy(['cardToken' => $lookupToken]);
-                if (
-                    $candidate
-                    && $candidate->getBusiness() === $business
-                    && $candidate->getCustomer()?->getBusiness() === $business
-                ) {
+                if ($candidate && $candidate->getBusiness() === $business) {
                     $card = $candidate;
                 }
             }

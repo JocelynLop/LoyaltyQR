@@ -1,0 +1,80 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Listado de planes (`/admin/planes` — `AdminPlanController::index`). Variable: `plans`.
+#}
+
+{% block title %}Planes — Panel admin{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261206">
+{% endblock %}
+
+{% block body %}
+<div class="dash-page">
+    {% include 'admin/_topbar.html.twig' %}
+
+    <main class="dash-container">
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="dash-flash dash-flash--{{ label }}" role="status">{{ message }}</div>
+            {% endfor %}
+        {% endfor %}
+
+        <div class="dash-section-head dash-section-head--row">
+            <div>
+                <h1 class="dash-section-title lq-font-display">Planes</h1>
+                <p class="dash-section-sub">Definen el límite de programas y clientes de cada negocio.</p>
+            </div>
+            <a href="{{ path('app_admin_plan_new') }}" class="dash-btn dash-btn--primary">+ Nuevo plan</a>
+        </div>
+
+        {% if plans is empty %}
+            <div class="dash-empty">
+                <p class="dash-empty-title lq-font-display">Aún no hay planes</p>
+                <p class="dash-empty-desc">Crea el primer plan para poder asignarlo a los negocios.</p>
+            </div>
+        {% else %}
+            <div class="dash-table-wrap">
+                <table class="dash-table">
+                    <thead>
+                        <tr>
+                            <th>Plan</th>
+                            <th>Costo mensual</th>
+                            <th>Límite programas</th>
+                            <th>Límite clientes</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for plan in plans %}
+                            <tr>
+                                <td class="dash-td-strong">{{ plan.name }}</td>
+                                <td>${{ plan.monthlyCost }}</td>
+                                <td>{{ plan.programLimit ?? 'Sin límite' }}</td>
+                                <td>{{ plan.customerLimit ?? 'Sin límite' }}</td>
+                                <td>
+                                    {% if plan.active %}
+                                        <span class="dash-badge dash-badge--active">Activo</span>
+                                    {% else %}
+                                        <span class="dash-pill dash-pill--blocked">Retirado</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <a href="{{ path('app_admin_plan_edit', {id: plan.id}) }}" class="dash-mini-btn dash-mini-btn--ghost">Editar</a>
+                                    <form method="post" action="{{ path('app_admin_plan_toggle_active', {id: plan.id}) }}" class="dash-inline-form">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('admin_plan_toggle_' ~ plan.id) }}">
+                                        <button type="submit" class="dash-mini-btn dash-mini-btn--ghost">{{ plan.active ? 'Retirar' : 'Reactivar' }}</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </main>
+</div>
+{% endblock %}

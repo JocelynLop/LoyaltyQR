@@ -1,32 +1,35 @@
 {#
     Cabecera y navegación del panel admin (`/admin/*`). Reutiliza las clases `.dash-*`
-    de `dashboard.css` (mismo look & feel que el panel de negocios) sin ningún
-    selector de negocio activo — aquí el usuario autenticado es un `AdminUser`.
+    de `dashboard.css` (mismo look & feel que el panel de negocios, incluido el sidebar
+    de escritorio) sin ningún selector de negocio activo — aquí el usuario autenticado
+    es un `AdminUser`. Ver `business/_topbar.html.twig` para el porqué del orden DOM.
 #}
 <header class="dash-topbar">
-    <div class="dash-topbar-inner">
-        <div class="dash-business-meta">
-            <span class="dash-avatar lq-font-display">AD</span>
-            <div class="dash-business-text">
-                <p class="dash-business-name lq-font-display">Panel admin</p>
-                <p class="dash-business-email">{{ app.user.email }}</p>
-            </div>
+    <div class="dash-business-meta">
+        <span class="dash-avatar lq-font-display">AD</span>
+        <div class="dash-business-text">
+            <p class="dash-business-name lq-font-display">Panel admin</p>
+            <p class="dash-business-email">{{ app.user.email }}</p>
         </div>
+    </div>
 
-        <div class="dash-actions">
-            <a href="{{ path('app_admin_business_new') }}" class="dash-btn dash-btn--primary">
-                + Nuevo negocio
-            </a>
-            <a href="{{ path('app_admin_logout') }}" class="dash-btn dash-btn--ghost">
-                Salir
-            </a>
-        </div>
+    <div class="dash-actions">
+        {% include '_theme_toggle.html.twig' %}
+        <a href="{{ path('app_admin_logout') }}" class="dash-btn dash-btn--ghost">
+            Salir
+        </a>
     </div>
 
     <nav class="dash-nav-wrap" aria-label="Secciones del panel admin">
         <div class="dash-nav">
             <a href="{{ path('app_admin_dashboard') }}" class="dash-nav-link {{ app.request.attributes.get('_route') == 'app_admin_dashboard' ? 'is-active' : '' }}">
                 Negocios
+            </a>
+            <a href="{{ path('app_admin_plans') }}" class="dash-nav-link {{ app.request.attributes.get('_route') starts with 'app_admin_plan' ? 'is-active' : '' }}">
+                Planes
+            </a>
+            <a href="{{ path('app_admin_subscriptions') }}" class="dash-nav-link {{ app.request.attributes.get('_route') starts with 'app_admin_subscription' or app.request.attributes.get('_route') == 'app_admin_payment_settings' ? 'is-active' : '' }}">
+                Suscripciones
             </a>
             <a href="{{ path('app_admin_account') }}" class="dash-nav-link {{ app.request.attributes.get('_route') == 'app_admin_account' ? 'is-active' : '' }}">
                 Mi cuenta

@@ -1,0 +1,65 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Datos bancarios e instrucciones de pago (`/admin/datos-de-pago` —
+    `Admin\SubscriptionController::paymentSettings`). Una sola fila de configuración que
+    cada negocio ve en su "Cuenta" al subir su comprobante. Variable: `settings`.
+#}
+
+{% block title %}Datos de pago — Panel admin{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261206">
+{% endblock %}
+
+{% block body %}
+<div class="dash-page">
+    {% include 'admin/_topbar.html.twig' %}
+
+    <main class="dash-container dash-container--narrow">
+        <div class="dash-section-head">
+            <h1 class="dash-section-title lq-font-display">Datos de pago</h1>
+            <p class="dash-section-sub">Esto lo ve cada negocio al subir su comprobante, junto con su propio número de cuenta como referencia.</p>
+        </div>
+
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="dash-flash dash-flash--{{ label }}" role="status">{{ message }}</div>
+            {% endfor %}
+        {% endfor %}
+
+        <section class="dash-panel">
+            <form method="post" action="{{ path('app_admin_payment_settings') }}" class="admin-form">
+                <div class="dash-field">
+                    <label for="bankName" class="dash-label">Banco</label>
+                    <input type="text" name="bankName" id="bankName" value="{{ settings.bankName }}" class="dash-input">
+                </div>
+                <div class="dash-field">
+                    <label for="clabe" class="dash-label">CLABE</label>
+                    <input type="text" name="clabe" id="clabe" value="{{ settings.clabe }}" class="dash-input">
+                </div>
+                <div class="dash-field">
+                    <label for="accountHolder" class="dash-label">Titular de la cuenta</label>
+                    <input type="text" name="accountHolder" id="accountHolder" value="{{ settings.accountHolder }}" class="dash-input">
+                </div>
+                <div class="dash-field">
+                    <label for="instructions" class="dash-label">Instrucciones adicionales</label>
+                    <textarea name="instructions" id="instructions" rows="3" class="dash-input">{{ settings.instructions }}</textarea>
+                </div>
+                <div class="dash-field">
+                    <label for="termsText" class="dash-label">Aviso legal mostrado junto a los datos de pago</label>
+                    <textarea name="termsText" id="termsText" rows="4" class="dash-input" placeholder="Ej. jgorapx-sys no se hace responsable de pagos realizados a cuentas distintas a las aquí publicadas...">{{ settings.termsText }}</textarea>
+                </div>
+
+                <input type="hidden" name="_token" value="{{ csrf_token('admin_payment_settings') }}">
+
+                <div class="admin-form-actions">
+                    <a href="{{ path('app_admin_subscriptions') }}" class="dash-btn dash-btn--ghost">Cancelar</a>
+                    <button type="submit" class="dash-btn dash-btn--primary">Guardar</button>
+                </div>
+            </form>
+        </section>
+    </main>
+</div>
+{% endblock %}

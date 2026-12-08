@@ -1,13 +1,12 @@
 {% extends 'base.html.twig' %}
 
 {#
-    Confirmación tras crear un negocio o regenerar su enlace (`AdminBusinessController::new`
-    y `::regenerateLink`). Muestra el enlace de activación directamente (no solo "revisa tu
-    correo"): en este entorno `MAILER_DSN=null://null` no entrega nada. Variables: `business`,
-    `activationUrl`, `regenerated` (bool, opcional).
+    Confirmación tras crear un negocio (`AdminBusinessController::new`). No hay enlace ni
+    clave que compartir: solo el usuario de acceso. El negocio configura su propia
+    contraseña y clave de recuperación al entrar por primera vez. Variables: `editedBusiness`.
 #}
 
-{% block title %}{{ regenerated|default(false) ? 'Enlace regenerado' : 'Negocio creado' }} — Panel admin{% endblock %}
+{% block title %}Negocio creado — Panel admin{% endblock %}
 
 {% block page_stylesheets %}
     <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
@@ -20,35 +19,23 @@
 
     <main class="dash-container dash-container--narrow">
         <div class="dash-section-head">
-            <h1 class="dash-section-title lq-font-display">
-                {{ regenerated|default(false) ? 'Enlace de activación regenerado' : '¡Negocio creado!' }}
-            </h1>
+            <h1 class="dash-section-title lq-font-display">¡Negocio creado!</h1>
             <p class="dash-section-sub">
-                Comparte este enlace con <strong>{{ editedBusiness.businessName }}</strong> ({{ editedBusiness.email }}) para que active su cuenta y elija su propia contraseña. Vence en 1 hora.
+                Comparte el usuario de acceso con <strong>{{ editedBusiness.businessName }}</strong>. Al entrar por primera vez (sin contraseña), el sistema le pedirá configurar su propia contraseña y su clave de recuperación de 4 caracteres — tú nunca llegas a conocerlas.
             </p>
         </div>
 
         <section class="dash-panel">
             <div class="admin-activation-link">
-                <code class="admin-activation-url" id="adminActivationUrl">{{ activationUrl }}</code>
-                <button type="button" class="dash-btn dash-btn--primary js-copy-qr-url" data-url="{{ activationUrl }}">
-                    Copiar enlace
-                </button>
+                <code class="admin-activation-url">{{ editedBusiness.username }}</code>
             </div>
+            <p class="admin-field-help">Número de cuenta asignado: <strong>{{ editedBusiness.customerNumber }}</strong> (úsalo como referencia de pago).</p>
 
             <div class="admin-form-actions">
-                <form method="post" action="{{ path('app_admin_business_regenerate_link', {id: editedBusiness.id}) }}" class="dash-inline-form">
-                    <input type="hidden" name="_token" value="{{ csrf_token('admin_business_regen_' ~ editedBusiness.id) }}">
-                    <button type="submit" class="dash-mini-btn dash-mini-btn--ghost">Generar otro enlace</button>
-                </form>
                 <a href="{{ path('app_admin_business_edit', {id: editedBusiness.id}) }}" class="dash-btn dash-btn--ghost">Editar negocio</a>
                 <a href="{{ path('app_admin_dashboard') }}" class="dash-btn dash-btn--primary">Volver al listado</a>
             </div>
         </section>
     </main>
 </div>
-{% endblock %}
-
-{% block page_javascripts %}
-    <script src="{{ asset('js/dashboard.js') }}"></script>
 {% endblock %}

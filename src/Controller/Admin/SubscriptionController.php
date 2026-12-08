@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Controller\Admin;
+
+use App\Entity\Business;
+use App\Repository\BusinessRepository;
+use App\Repository\LoyaltyCardRepository;
+use App\Repository\PaymentSettingsRepository;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+
+/**
+ * Panel de suscripciones del admin (`/admin/suscripciones`): una tarjeta por negocio
+ * activo con su plan, monto, vencimiento y clientes activos, señalando los que tienen
+ * un comprobante de pago sin revisar. El admin revisa el comprobante fuera del sistema
+ * (lo abre desde el enlace) y marca Pagado (extiende el vencimiento N meses) o Rechazado
+ * (con motivo). No hay cobro ni verificación automática: es un registro manual.
+ */
+#[IsGranted('ROLE_ADMIN')]
+#[Route('/admin')]
+class SubscriptionController extends AbstractController
+{
+    #[Route('/suscripciones', name: 'app_admin_subscriptions', methods: ['GET'])]
+    public function index(BusinessRepository $businessRepository, LoyaltyCardRepository $cardRepository): Response
+    {
+        $businesses = $businessRepository->createQueryBuilder('b')
+            ->andWhere('b.suspended = false')
+            ->orderBy('b.businessName', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        $rows = array_map(
+            static fn (Business $business) => [
+                'business' => $business,
+                'customerCount' => $cardRepository->countDistinctCustomersForBusiness($business),
+            ],
+            $businesses,
+        );
+
+        return $this->render('admin/subscriptions.html.twig', [
+            'rows' => $rows,
+        ]);
+    }
+
+    #[Route('/suscripciones/{id}/pagado', name: 'app_admin_subscription_mark_paid', methods: ['POST'])]
+    public function markPaid(Business $business, Request $request, EntityManagerInterface $em): RedirectResponse
+    {
+        if (!$this->isCsrfTokenValid('admin_subscription_paid_' . $business->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'Token de seguridad inválido.');
+
+            return $this->redirectToRoute('app_admin_subscriptions');
+        }
+
+        $months = max(1, $request->request->getInt('months', 1));
+        $base = $business->getSubscriptionExpiresAt();
+        $base = ($base !== null && $base > new \DateTimeImmutable()) ? $base : new \DateTimeImmutable();
+        $business->setSubscriptionExpiresAt($base->modify("+{$months} month"));
+
+        if ($business->getPaymentProofStatus() === 'pending') {
+            $business->markPaymentApproved();
+        }
+
+        $em->flush();
+
+        $this->addFlash('success', sprintf('Suscripción de "%s" extendida %d mes(es).', $business->getBusinessName(), $months));
+
+        return $this->redirectToRoute('app_admin_subscriptions');
+    }
+
+    #[Route('/suscripciones/{id}/rechazar', name: 'app_admin_subscription_mark_rejected', methods: ['POST'])]
+    public function markRejected(Business $business, Request $request, EntityManagerInterface $em): RedirectResponse
+    {
+        if (!$this->isCsrfTokenValid('admin_subscription_reject_' . $business->getId(), (string) $request->request->get('_token'))) {
+            $this->addFlash('error', 'Token de seguridad inválido.');
+
+            return $this->redirectToRoute('app_admin_subscriptions');
+        }
+
+        $reason = trim((string) $request->request->get('reason'));
+        $business->markPaymentRejected($reason !== '' ? $reason : null);
+        $em->flush();
+
+        $this->addFlash('success', sprintf('Comprobante de "%s" rechazado.', $business->getBusinessName()));
+
+        return $this->redirectToRoute('app_admin_subscriptions');
+    }
+
+    #[Route('/datos-de-pago', name: 'app_admin_payment_settings', methods: ['GET', 'POST'])]
+    public function paymentSettings(
+        Request $request,
+        PaymentSettingsRepository $paymentSettingsRepository,
+        EntityManagerInterface $em,
+    ): Response {
+        $settings = $paymentSettingsRepository->getOrCreate();
+
+        if ($request->isMethod('POST')) {
+            if (!$this->isCsrfTokenValid('admin_payment_settings', (string) $request->request->get('_token'))) {
+                $this->addFlash('error', 'Token de seguridad inválido.');
+
+                return $this->redirectToRoute('app_admin_payment_settings');
+            }
+
+            $settings->setBankName(trim((string) $request->request->get('bankName')) ?: null);
+            $settings->setClabe(trim((string) $request->request->get('clabe')) ?: null);
+            $settings->setAccountHolder(trim((string) $request->request->get('accountHolder')) ?: null);
+            $settings->setInstructions(trim((string) $request->request->get('instructions')) ?: null);
+            $settings->setTermsText(trim((string) $request->request->get('termsText')) ?: null);
+            $em->flush();
+
+            $this->addFlash('success', 'Datos de pago actualizados.');
+
+            return $this->redirectToRoute('app_admin_payment_settings');
+        }
+
+        return $this->render('admin/payment_settings.html.twig', [
+            'settings' => $settings,
+        ]);
+    }
+}
