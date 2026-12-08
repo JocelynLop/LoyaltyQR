@@ -1,0 +1,62 @@
+/*
+ * Estilos de la página de Analíticas (`/dashboard/analiticas`).
+ * Se apoya en los tokens `--lq-*` de `app-base.css` para que los gráficos de Chart.js
+ * (dibujados en JS con esos mismos colores, ver `analytics.js`) combinen en claro/oscuro.
+ */
+
+.an-period-form {
+    display: flex;
+}
+
+.an-period-tabs {
+    display: inline-flex;
+    gap: 6px;
+    background: var(--lq-bg-subtle);
+    border: 1px solid var(--lq-border-color);
+    border-radius: var(--lq-radius-md);
+    padding: 4px;
+}
+
+.an-period-pill {
+    padding: 8px 16px;
+    border-radius: calc(var(--lq-radius-md) - 2px);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--lq-text-secondary);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.an-period-pill.is-active {
+    background: var(--lq-bg-surface);
+    color: var(--lq-text-primary);
+    box-shadow: var(--lq-shadow-card);
+}
+
+.an-chart-title {
+    font-size: 16px;
+    font-weight: 700;
+    margin: 0 0 4px;
+}
+
+.an-chart-wrap {
+    position: relative;
+    height: 280px;
+    margin-top: 16px;
+}
+
+.an-chart-wrap--short {
+    height: 220px;
+}
+
+.an-segment-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+}
+
+@media (min-width: 760px) {
+    .an-segment-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+}

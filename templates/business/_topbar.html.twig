@@ -1,35 +1,38 @@
 {#
     Parcial reutilizable de cabecera y navegación del panel de negocios.
     Variables requeridas: `business` (entidad autenticada) y `activeTab`
-    (`dashboard` | `scan` | `movements` | `inactive` | `customization`).
+    (`dashboard` | `scan` | `movements` | `inactive` | `analytics` | `customization` | `customer_link` | `account`).
+
+    `.dash-business-meta`, `.dash-actions`, `.dash-expiry-banner` y `.dash-nav-wrap` son
+    hijos DIRECTOS de `.dash-topbar` (sin wrapper), EN ESTE ORDEN a propósito: en móvil
+    es también el orden visual Y de tabulado (nada de `order` ahí, cero riesgo de que
+    difieran). Desde 1024px `dashboard.css` reordena solo con `order` para que
+    `.dash-topbar` se vuelva un sidebar fijo (brand arriba, nav en medio, acciones al
+    fondo) sin duplicar este marcado.
 #}
 <header class="dash-topbar">
-    <div class="dash-topbar-inner">
-        <div class="dash-business-meta">
-            {% if business.logoPath %}
-                <img src="{{ business.logoPath }}" alt="{{ business.businessName }}" class="dash-avatar-img">
-            {% else %}
-                <span class="dash-avatar lq-font-display">
-                    {{ business.businessName|slice(0, 2)|upper }}
-                </span>
-            {% endif %}
-            <div class="dash-business-text">
-                <p class="dash-business-name lq-font-display">{{ business.businessName }}</p>
-                <p class="dash-business-email">{{ business.email }}</p>
-            </div>
+    <div class="dash-business-meta">
+        {% if business.logoPath %}
+            <img src="{{ business.logoPath }}" alt="{{ business.businessName }}" class="dash-avatar-img">
+        {% else %}
+            <span class="dash-avatar lq-font-display">
+                {{ business.businessName|slice(0, 2)|upper }}
+            </span>
+        {% endif %}
+        <div class="dash-business-text">
+            <p class="dash-business-name lq-font-display">{{ business.businessName }}</p>
+            <p class="dash-business-email">{{ business.username }}</p>
         </div>
+    </div>
 
-        <div class="dash-actions">
-            <a href="{{ path('app_business_customer_portal', {id: business.id}) }}" target="_blank" class="dash-btn dash-btn--ghost">
-                Portal clientes
-            </a>
-            <a href="{{ path('app_program_new') }}" class="dash-btn dash-btn--primary">
-                + Nuevo Programa
-            </a>
-            <a href="{{ path('app_logout') }}" class="dash-btn dash-btn--ghost">
-                Salir
-            </a>
-        </div>
+    <div class="dash-actions">
+        <a href="{{ path('app_program_new') }}" class="dash-btn dash-btn--primary">
+            + Nuevo Programa
+        </a>
+        {% include '_theme_toggle.html.twig' %}
+        <a href="{{ path('app_logout') }}" class="dash-btn dash-btn--ghost">
+            Salir
+        </a>
     </div>
 
     {% if business.isExpiringSoon %}
@@ -52,8 +55,17 @@
             <a href="{{ path('app_business_inactive') }}" class="dash-nav-link {{ activeTab == 'inactive' ? 'is-active' : '' }}">
                 Inactivos / WhatsApp
             </a>
+            <a href="{{ path('app_business_analytics') }}" class="dash-nav-link {{ activeTab == 'analytics' ? 'is-active' : '' }}">
+                Analíticas
+            </a>
             <a href="{{ path('app_business_customization') }}" class="dash-nav-link {{ activeTab == 'customization' ? 'is-active' : '' }}">
                 Personalización
+            </a>
+            <a href="{{ path('app_business_customer_link') }}" class="dash-nav-link {{ activeTab == 'customer_link' ? 'is-active' : '' }}">
+                Vincular cliente
+            </a>
+            <a href="{{ path('app_business_account') }}" class="dash-nav-link {{ activeTab == 'account' ? 'is-active' : '' }}">
+                Cuenta
             </a>
         </div>
     </nav>
