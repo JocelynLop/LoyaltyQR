@@ -1,0 +1,88 @@
+/*
+ * Estilos de las páginas legales públicas (`/terminos`, `/privacidad`).
+ * Prosa simple y legible, usando los tokens `--lq-*` de `app-base.css`.
+ */
+
+.legal-page {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 40px 20px 80px;
+}
+
+.legal-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    margin-bottom: 24px;
+}
+
+.legal-brand-badge {
+    display: inline-flex;
+    width: 36px;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: var(--lq-brand-color);
+    color: #fff;
+    font-weight: 700;
+    font-size: 14px;
+}
+
+.legal-brand-name {
+    font-weight: 700;
+    color: var(--lq-text-primary);
+}
+
+.legal-updated {
+    color: var(--lq-text-muted);
+    font-size: 13px;
+    margin-bottom: 32px;
+}
+
+.legal-page h1 {
+    font-size: 26px;
+    margin: 0 0 8px;
+}
+
+.legal-page h2 {
+    font-size: 18px;
+    margin: 32px 0 8px;
+}
+
+.legal-page p,
+.legal-page li {
+    color: var(--lq-text-secondary);
+    line-height: 1.65;
+    font-size: 15px;
+}
+
+.legal-page ul {
+    padding-left: 20px;
+}
+
+.legal-placeholder {
+    background: var(--lq-warning-bg);
+    border: 1px solid var(--lq-warning-border);
+    color: var(--lq-warning-text);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 13px;
+}
+
+.legal-footer-nav {
+    margin-top: 40px;
+    padding-top: 20px;
+    border-top: 1px solid var(--lq-border-color);
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.legal-footer-nav a {
+    color: var(--lq-brand-color);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}

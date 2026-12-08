@@ -1,0 +1,115 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Términos de Servicio (`/terminos` — `LegalController::terms`). Contenido genérico de
+    referencia, ver nota legal completa en `LegalController`. Antes de ser definitivo:
+    reemplazar `[correo de contacto]` por uno real.
+#}
+
+{% block title %}Términos de Servicio — Loyalty QR{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/legal.css') }}?v=20261207">
+{% endblock %}
+
+{% block body %}
+<div class="legal-page">
+    <a href="{{ path('app_home') }}" class="legal-brand">
+        <span class="legal-brand-badge lq-font-display">LQ</span>
+        <span class="legal-brand-name lq-font-display">Loyalty QR</span>
+    </a>
+
+    <h1 class="lq-font-display">Términos de Servicio</h1>
+    <p class="legal-updated">Última actualización: 7 de diciembre de 2026</p>
+
+    <h2>1. Quién ofrece este servicio</h2>
+    <p>
+        Loyalty QR es una plataforma de tarjetas digitales de lealtad operada por
+        <strong>jgorapx-sys (José Gilberto Villegas López)</strong>, con domicilio en el
+        estado de Veracruz, México ("el Responsable" u "Operador de la plataforma").
+        Al usar este sitio, ya sea como negocio participante o como cliente de un negocio
+        participante, aceptas estos Términos.
+    </p>
+
+    <h2>2. Qué es y qué no es Loyalty QR</h2>
+    <p>
+        Loyalty QR provee la tecnología (tarjetas digitales, códigos QR, panel de
+        administración) para que comercios independientes ("los Negocios") operen sus
+        propios programas de recompensas por sellos. <strong>Cada Negocio es el único
+        responsable</strong> de las recompensas que ofrece, de cumplirlas y de la calidad
+        de sus productos o servicios. El Operador de la plataforma no participa en la
+        relación comercial entre un Negocio y sus clientes, y no garantiza ni respalda
+        las promociones de ningún Negocio en particular.
+    </p>
+
+    <h2>3. Cuentas de negocio</h2>
+    <p>
+        Las cuentas de Negocio las crea el administrador de la plataforma; el propio
+        Negocio después define su contraseña y su clave de recuperación. El Negocio es
+        responsable de mantener esas credenciales en secreto y de toda actividad
+        realizada desde su cuenta. Si el Negocio sospecha un acceso no autorizado, debe
+        solicitar al administrador que reinicie su acceso.
+    </p>
+
+    <h2>4. Pagos de suscripción — aviso de responsabilidad</h2>
+    <p>
+        La suscripción de cada Negocio se paga por transferencia bancaria directa a la
+        cuenta publicada oficialmente por el administrador dentro del panel ("Cuenta" →
+        "Comprobante de pago"). <strong>El Responsable no se hace cargo, bajo ninguna
+        circunstancia, de pagos realizados a cuentas, números de tarjeta o datos
+        bancarios distintos a los publicados oficialmente dentro de la plataforma</strong>,
+        incluyendo pagos hechos por error, a terceros que se hagan pasar por el
+        administrador, o fuera de los canales aquí descritos. Es responsabilidad del
+        Negocio verificar los datos de pago vigentes dentro de su propio panel antes de
+        transferir cualquier monto. El administrador revisa manualmente cada comprobante
+        y puede aprobarlo o rechazarlo con una razón visible para el Negocio.
+    </p>
+
+    <h2>5. Datos de clientes finales</h2>
+    <p>
+        Los clientes de un Negocio (quienes obtienen una tarjeta digital) solo
+        proporcionan los datos mínimos necesarios (nombre, teléfono y, opcionalmente,
+        correo, sexo y fecha de nacimiento) para identificarse y acceder a su tarjeta sin
+        contraseña. El tratamiento de esos datos se describe en el
+        <a href="{{ path('app_legal_privacy') }}">Aviso de Privacidad</a>.
+    </p>
+
+    <h2>6. Propiedad del contenido de cada Negocio</h2>
+    <p>
+        El nombre comercial, logotipo, colores y textos promocionales que cada Negocio
+        carga en su panel son de su propiedad y responsabilidad exclusiva. El Negocio
+        garantiza tener derecho a usar ese material.
+    </p>
+
+    <h2>7. Limitación de responsabilidad</h2>
+    <p>
+        La plataforma se ofrece "tal cual". El Responsable no garantiza disponibilidad
+        ininterrumpida del servicio y no es responsable por pérdidas derivadas de fallas
+        técnicas, interrupciones del servicio, o del uso indebido que un Negocio o un
+        cliente haga de la plataforma.
+    </p>
+
+    <h2>8. Cambios a estos Términos</h2>
+    <p>
+        Estos Términos pueden actualizarse; la fecha de "Última actualización" arriba
+        refleja la versión vigente. El uso continuado del servicio después de un cambio
+        implica la aceptación de los nuevos Términos.
+    </p>
+
+    <h2>9. Ley aplicable</h2>
+    <p>
+        Estos Términos se rigen por las leyes aplicables en el estado de Veracruz,
+        México.
+    </p>
+
+    <h2>10. Contacto</h2>
+    <p>
+        Dudas sobre estos Términos: <span class="legal-placeholder">[correo de contacto de jgorapx-sys]</span>.
+    </p>
+
+    <div class="legal-footer-nav">
+        <a href="{{ path('app_legal_privacy') }}">Aviso de Privacidad</a>
+        <a href="{{ path('app_home') }}">Volver al inicio</a>
+    </div>
+</div>
+{% endblock %}

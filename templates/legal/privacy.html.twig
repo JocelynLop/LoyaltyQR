@@ -1,0 +1,94 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Aviso de Privacidad (`/privacidad` — `LegalController::privacy`). Estructura estándar
+    de un aviso simplificado conforme a la LFPDPPP (México). Contenido genérico de
+    referencia, ver nota legal completa en `LegalController`. Antes de ser definitivo:
+    reemplazar `[correo de contacto]` por uno real.
+#}
+
+{% block title %}Aviso de Privacidad — Loyalty QR{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/legal.css') }}?v=20261207">
+{% endblock %}
+
+{% block body %}
+<div class="legal-page">
+    <a href="{{ path('app_home') }}" class="legal-brand">
+        <span class="legal-brand-badge lq-font-display">LQ</span>
+        <span class="legal-brand-name lq-font-display">Loyalty QR</span>
+    </a>
+
+    <h1 class="lq-font-display">Aviso de Privacidad</h1>
+    <p class="legal-updated">Última actualización: 7 de diciembre de 2026</p>
+
+    <h2>1. Responsable del tratamiento de datos</h2>
+    <p>
+        <strong>jgorapx-sys (José Gilberto Villegas López)</strong>, con domicilio en el
+        estado de Veracruz, México, es responsable del tratamiento de tus datos
+        personales conforme a este Aviso de Privacidad y a la Ley Federal de Protección
+        de Datos Personales en Posesión de los Particulares.
+    </p>
+
+    <h2>2. Datos personales que recabamos</h2>
+    <p>Según el tipo de cuenta, recabamos:</p>
+    <ul>
+        <li><strong>Clientes de un Negocio:</strong> nombre, teléfono/WhatsApp (obligatorio, es tu identificador) y, solo si el Negocio lo pide, correo electrónico, sexo y fecha de nacimiento (día y mes, sin año).</li>
+        <li><strong>Negocios:</strong> nombre del comercio, usuario, correo, WhatsApp, logotipo, colores de marca, y el comprobante de pago de su suscripción.</li>
+    </ul>
+
+    <h2>3. Finalidades del tratamiento</h2>
+    <p>Tus datos se usan para:</p>
+    <ul>
+        <li>Crear y administrar tu tarjeta digital de lealtad y permitirte acceder a ella sin contraseña (dispositivo recordado, enlace mágico por correo o vinculación en mostrador).</li>
+        <li>Que el Negocio con el que tienes una tarjeta pueda identificarte al otorgarte sellos o canjear tu recompensa.</li>
+        <li>Que el Negocio pueda contactarte por WhatsApp para recordarte su promoción si llevas tiempo sin visitarlo (solo con los datos que tú mismo diste a ese Negocio).</li>
+        <li>En el caso de Negocios: administrar su cuenta, su suscripción y revisar sus comprobantes de pago.</li>
+    </ul>
+    <p>
+        No usamos tus datos para fines distintos a los aquí descritos ni los vendemos a
+        terceros.
+    </p>
+
+    <h2>4. Con quién compartimos tus datos</h2>
+    <p>
+        Tus datos como cliente solo son visibles para el o los Negocios donde tienes una
+        tarjeta activa, y para el Responsable como operador técnico de la plataforma. No
+        se comparten con otros Negocios ajenos a los que tú mismo elegiste visitar.
+    </p>
+
+    <h2>5. Derechos ARCO</h2>
+    <p>
+        Tienes derecho a Acceder, Rectificar o Cancelar tus datos personales, así como a
+        Oponerte a su tratamiento ("derechos ARCO"). Para ejercerlos, escribe a
+        <span class="legal-placeholder">[correo de contacto de jgorapx-sys]</span>
+        indicando tu nombre y teléfono registrado.
+    </p>
+
+    <h2>6. Conservación de datos</h2>
+    <p>
+        Conservamos tus datos mientras mantengas una tarjeta activa en al menos un
+        Negocio. Si solicitas la cancelación de tu cuenta, tus datos se eliminan salvo
+        que exista una obligación legal de conservarlos.
+    </p>
+
+    <h2>7. Tecnologías de rastreo</h2>
+    <p>
+        Usamos una cookie técnica para recordar tu dispositivo y mantenerte identificado
+        sin contraseña, y una preferencia local de modo claro/oscuro. No usamos cookies
+        de publicidad ni de rastreo de terceros.
+    </p>
+
+    <h2>8. Cambios a este Aviso</h2>
+    <p>
+        Este Aviso puede actualizarse; la fecha de "Última actualización" arriba refleja
+        la versión vigente.
+    </p>
+
+    <div class="legal-footer-nav">
+        <a href="{{ path('app_legal_terms') }}">Términos de Servicio</a>
+        <a href="{{ path('app_home') }}">Volver al inicio</a>
+    </div>
+</div>
+{% endblock %}
