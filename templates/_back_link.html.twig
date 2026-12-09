@@ -1,0 +1,16 @@
+{#
+    Enlace "volver" reutilizable (estilo pill con icono de flecha, ver `.lq-back-link` en
+    `app-base.css`). Reemplaza los textos sueltos "← Volver..." sin estilo propio repetidos
+    en varias plantillas. Colocar SIEMPRE arriba de la página (antes del H1 principal),
+    nunca al final.
+
+    Parámetros:
+    - href (string, requerido): destino del enlace.
+    - label (string, requerido): texto visible.
+#}
+<a href="{{ href }}" class="lq-back-link">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span>{{ label }}</span>
+</a>

@@ -9,6 +9,15 @@
  * marca) quedan FUERA del cambio de tema a propósito: la personalización de un negocio
  * no debe alterarse porque el usuario prenda el modo oscuro. El atributo `data-theme`
  * lo fija `base.html.twig` (script anti-flash) y lo cambia `app-base.js` (toggle).
+ *
+ * `--lq-ui-accent` vs `--lq-brand-color`: dos variables separadas a propósito. Antes
+ * `dashboard.css`/`program-new.css` reusaban `--lq-brand-color` (el color de LA TARJETA
+ * del cliente) también para los acentos del PROPIO panel del negocio (links de nav,
+ * botones, badges) — si el negocio elegía un color claro para su tarjeta, ese mismo color
+ * se perdía contra el fondo del panel en modo oscuro. `--lq-ui-accent` es fijo por tema
+ * (NUNCA lo sobreescribe `base.html.twig` por negocio) y es lo único que debe usar la
+ * interfaz propia del panel; `--lq-brand-color` sigue siendo solo para contenido de cara
+ * al cliente (tarjeta, portal, registro).
  */
 :root {
     color-scheme: light dark;
@@ -22,6 +31,8 @@
     --lq-border-color: #e2e8f0;
     --lq-border-subtle: #f1f5f9;
     --lq-brand-color: #0f172a;
+    --lq-ui-accent: #1e3a8a;
+    --lq-ui-accent-secondary: #3b82f6;
     --lq-danger-bg: #fef2f2;
     --lq-danger-border: #fecaca;
     --lq-danger-text: #b91c1c;
@@ -47,7 +58,19 @@
     color-scheme: dark;
     --lq-bg-page: #0a0f1c;
     --lq-bg-surface: #111827;
-    --lq-bg-subtle: #0d1424;
+    /* Más CLARO que --lq-bg-surface a propósito (elevación en modo oscuro = más luz, no
+       más oscuridad): si se queda más oscuro que la superficie que lo contiene, un hover
+       o un panel "subtle" se vuelve imperceptible contra fondos ya casi negros. */
+    --lq-bg-subtle: #1e293b;
+    /* Color de marca de RESPALDO cuando no hay negocio en contexto (panel admin, páginas
+       sin negocio puntual): `base.html.twig` solo fija `--lq-brand-color` inline cuando
+       SÍ hay un negocio, así que este valor es el único que ven esas páginas. El navy
+       fijo (#0f172a) del modo claro se pierde contra fondos oscuros, por eso aquí se
+       sobreescribe con un azul visible. El color de marca REAL de cada negocio sigue sin
+       verse afectado por el tema (llega como estilo inline, que gana por especificidad). */
+    --lq-brand-color: #3b82f6;
+    --lq-ui-accent: #3b82f6;
+    --lq-ui-accent-secondary: #60a5fa;
     --lq-text-primary: #f1f5f9;
     --lq-text-secondary: #cbd5e1;
     --lq-text-muted: #8b96a8;
@@ -149,59 +172,67 @@ video {
     margin: 0;
 }
 
-/* Toggle de modo oscuro reutilizable (ver `[data-theme-toggle]` en app-base.js). */
-.theme-switch {
+/*
+ * Botón flotante de modo oscuro/claro (ver `templates/_theme_toggle.html.twig`, incluido
+ * una sola vez en `base.html.twig`). Fijo en la esquina superior derecha del viewport en
+ * TODA página, con fondo/borde/color por token (`--lq-bg-surface`/`--lq-border-color`/
+ * `--lq-text-secondary`) para que SIEMPRE tenga contraste contra la página, sea cual sea
+ * el tema activo — nunca se "pierde" como le pasaba a los botones que usaban el navy de
+ * marca fijo. El icono (sol/luna) lo decide `:root[data-theme]` puro CSS, sin JS.
+ */
+.lq-theme-fab {
+    position: fixed;
+    top: 20px;
+    right: 16px;
+    z-index: 1000;
     display: inline-flex;
     align-items: center;
-    gap: 9px;
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--lq-text-secondary);
-    user-select: none;
-}
-
-.theme-switch-input {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-}
-
-.theme-switch-track {
-    position: relative;
-    width: 38px;
-    height: 22px;
-    flex-shrink: 0;
-    border-radius: 999px;
-    background: var(--lq-border-color);
-    transition: background-color 0.15s ease;
-}
-
-.theme-switch-thumb {
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 18px;
-    height: 18px;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
     border-radius: 50%;
     background: var(--lq-bg-surface);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-    transition: transform 0.15s ease;
+    border: 1px solid var(--lq-border-color);
+    color: var(--lq-text-secondary);
+    box-shadow: var(--lq-shadow-card);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.theme-switch-input:checked + .theme-switch-track {
-    background: var(--lq-brand-color, #0f172a);
+.lq-theme-fab:hover {
+    background: var(--lq-bg-subtle);
+    color: var(--lq-text-primary);
 }
 
-.theme-switch-input:checked + .theme-switch-track .theme-switch-thumb {
-    transform: translateX(16px);
-}
-
-.theme-switch-input:focus-visible + .theme-switch-track {
-    outline: 2px solid var(--lq-brand-color, #0f172a);
+.lq-theme-fab:focus-visible {
+    outline: 2px solid var(--lq-ui-accent, #0f172a);
     outline-offset: 2px;
+}
+
+.lq-theme-fab-icon {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+.lq-theme-fab-icon--moon {
+    display: none;
+}
+
+:root[data-theme="dark"] .lq-theme-fab-icon--sun {
+    display: none;
+}
+
+:root[data-theme="dark"] .lq-theme-fab-icon--moon {
+    display: block;
+}
+
+@media (min-width: 768px) {
+    .lq-theme-fab {
+        top: 24px;
+        right: 24px;
+    }
 }
 
 .lq-sr-only {
@@ -214,4 +245,320 @@ video {
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+}
+
+/*
+    Modal genérico [data-modal] / [data-modal-open] / [data-modal-close], manejado por
+    `app-base.js`. Reutilizable en cualquier panel (admin, negocio): el disparador lleva
+    `data-modal-open="idDelModal"` y el modal en sí `id="idDelModal" data-modal hidden`.
+*/
+[data-modal] {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+[data-modal][hidden] {
+    display: none;
+}
+
+.lq-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.55);
+}
+
+.lq-modal-dialog {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    background: var(--lq-bg-surface);
+    border: 1px solid var(--lq-border-color);
+    border-radius: var(--lq-radius-lg, 16px);
+    box-shadow: 0 20px 48px rgba(2, 6, 23, 0.35);
+    padding: 24px;
+}
+
+.lq-modal-title {
+    font-size: 18px;
+    margin: 0 0 8px;
+    color: var(--lq-text-primary);
+}
+
+.lq-modal-desc {
+    font-size: 14px;
+    color: var(--lq-text-secondary);
+    margin: 0 0 16px;
+}
+
+.lq-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+/*
+ * Enlace "volver" reutilizable (`templates/_back_link.html.twig`). Pensado para vivir
+ * ARRIBA de cada página (junto al H1, nunca al final) en contextos muy distintos (tarjeta
+ * del cliente, panel del negocio, páginas legales), así que usa tokens neutros de tema
+ * en vez de `--lq-brand-color`/`--lq-ui-accent` — ninguno de los dos aplica en TODAS esas
+ * páginas a la vez.
+ */
+.lq-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px 8px 10px;
+    margin-bottom: 14px;
+    border-radius: 999px;
+    border: 1px solid var(--lq-border-color);
+    background: var(--lq-bg-surface);
+    color: var(--lq-text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.lq-back-link:hover {
+    background: var(--lq-bg-subtle);
+    color: var(--lq-text-primary);
+    border-color: var(--lq-text-muted);
+}
+
+.lq-back-link:focus-visible {
+    outline: 2px solid var(--lq-text-primary);
+    outline-offset: 2px;
+}
+
+.lq-back-link svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+}
+
+/* Pestañas genéricas server-rendered (enlaces con ?tab=...), sin JS. */
+.lq-tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--lq-border-color);
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+
+.lq-tab-link {
+    padding: 10px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--lq-text-secondary);
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+}
+
+.lq-tab-link:hover {
+    color: var(--lq-text-primary);
+}
+
+.lq-tab-link.is-active {
+    color: var(--lq-ui-accent);
+    border-bottom-color: var(--lq-ui-accent);
+}
+
+/* Ícono de ojo para [data-toggle-password] (reemplaza el texto "Ver"/"Ocultar"). */
+.pw-toggle-icon {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+
+.pw-toggle-icon--off {
+    display: none;
+}
+
+.login-toggle-pass[aria-pressed="true"] .pw-toggle-icon--on {
+    display: none;
+}
+
+.login-toggle-pass[aria-pressed="true"] .pw-toggle-icon--off {
+    display: block;
+}
+
+/* Checklist de validación en vivo para contraseñas y claves de recuperación. */
+.pw-rules {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.pw-rule {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--lq-text-secondary);
+}
+
+.pw-rule-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--lq-border-color);
+    flex-shrink: 0;
+    position: relative;
+}
+
+.pw-rule.is-valid {
+    color: var(--lq-success-text, #15803d);
+}
+
+.pw-rule.is-valid .pw-rule-dot {
+    border-color: var(--lq-success-text, #15803d);
+    background: var(--lq-success-text, #15803d);
+}
+
+.pw-rule.is-valid .pw-rule-dot::after {
+    content: "";
+    position: absolute;
+    left: 3px;
+    top: 0px;
+    width: 4px;
+    height: 7px;
+    border-right: 2px solid #fff;
+    border-bottom: 2px solid #fff;
+    transform: rotate(45deg);
+}
+
+.login-input.is-invalid,
+.dash-input.is-invalid {
+    border-color: var(--lq-danger-border, #dc2626) !important;
+}
+
+.login-field-error {
+    font-size: 12.5px;
+    color: var(--lq-danger-text, #dc2626);
+    margin-top: 4px;
+}
+
+/*
+ * Banner "Agregar a pantalla de inicio" (PWA). Flotante y fijo abajo para que aparezca
+ * sobre cualquier vista de cliente sin alterar su layout. Usa --lq-brand-color (con
+ * respaldo neutro) porque vive en páginas de cliente, no en el panel de negocio: ver nota
+ * de arquitectura de este archivo sobre --lq-ui-accent vs --lq-brand-color.
+ */
+.pwa-install-banner {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    z-index: 60;
+    width: calc(100% - 32px);
+    max-width: 420px;
+    display: none;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: var(--lq-bg-surface);
+    border: 1px solid var(--lq-border-color);
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+}
+
+.pwa-install-banner.is-visible {
+    display: flex;
+}
+
+.pwa-install-icon {
+    flex-shrink: 0;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--lq-brand-color, #0f172a);
+    color: var(--lq-on-brand, #ffffff);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pwa-install-icon svg {
+    width: 20px;
+    height: 20px;
+}
+
+.pwa-install-copy {
+    flex: 1;
+    min-width: 0;
+}
+
+.pwa-install-title {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--lq-text-primary);
+    line-height: 1.3;
+}
+
+.pwa-install-sub {
+    display: block;
+    font-size: 12px;
+    color: var(--lq-text-secondary);
+    line-height: 1.3;
+    margin-top: 1px;
+}
+
+.pwa-install-action {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: none;
+    background: var(--lq-brand-color, #0f172a);
+    color: var(--lq-on-brand, #ffffff);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.pwa-install-action:hover {
+    filter: brightness(1.08);
+}
+
+.pwa-install-dismiss {
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: var(--lq-text-muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    line-height: 1;
+}
+
+.pwa-install-dismiss:hover {
+    background: var(--lq-bg-subtle);
+    color: var(--lq-text-primary);
+}
+
+@media (min-width: 640px) {
+    .pwa-install-banner {
+        left: auto;
+        right: 24px;
+        bottom: 24px;
+        transform: none;
+    }
 }

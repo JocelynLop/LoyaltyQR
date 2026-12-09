@@ -1,8 +1,18 @@
 {#
     Plantilla base global de Loyalty QR.
     - Carga tipografías Google Fonts (Inter + Plus Jakarta Sans) y estilos base (`app-base.css`).
-    - Inyecta en el `<body>` las variables CSS de marca (`--lq-brand-color` y `--lq-brand-secondary`)
-      cuando la vista recibe una entidad `business`, permitiendo personalización dinámica automática.
+    - Inyecta en el `<body>` las variables CSS de marca (`--lq-brand-color`, `--lq-brand-secondary`
+      y `--lq-on-brand`) SOLO cuando la vista recibe una entidad `business`, permitiendo
+      personalización dinámica automática. Sin `business` en contexto (panel admin, páginas sin
+      negocio puntual), estas variables NO se fijan inline y caen al valor de
+      `:root`/`:root[data-theme="dark"]` de `app-base.css`, que sí reacciona al tema — así un
+      botón "primario" nunca queda fijo en el navy de respaldo y se pierde contra un fondo oscuro.
+    - `--lq-on-brand` (blanco o casi-negro, ver `BrandThemeService::resolveOnBrandTextColor()`)
+      es el color de TEXTO legible sobre ese degradado: si el negocio elige un primario/secundario
+      claro (ej. blanco) para su tarjeta, el texto y los sellos rellenos cambian a oscuro en vez
+      de quedar en blanco-sobre-blanco.
+    - Incluye el botón flotante de modo oscuro/claro (`_theme_toggle.html.twig`) una sola vez,
+      fijo en la esquina superior derecha, disponible en absolutamente toda página.
     - Bloques extensibles: `title`, `page_stylesheets`, `body`, `page_javascripts`.
 #}
 <!DOCTYPE html>
@@ -27,16 +37,19 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ asset('css/app-base.css') }}?v=20261205">
+    <link rel="stylesheet" href="{{ asset('css/app-base.css') }}?v=20261212">
     {% block page_stylesheets %}{% endblock %}
 </head>
 <body
     class="lq-body"
-    style="--lq-brand-color: {{ business is defined and business and business.primaryColor ? business.primaryColor : '#0f172a' }}; --lq-brand-secondary: {{ business is defined and business and business.secondaryColor ? business.secondaryColor : 'color-mix(in srgb, var(--lq-brand-color) 65%, #0f172a)' }};"
+    {% if business is defined and business %}
+    style="--lq-brand-color: {{ business.primaryColor ?: '#0f172a' }}; --lq-brand-secondary: {{ business.secondaryColor ?: 'color-mix(in srgb, var(--lq-brand-color) 65%, #0f172a)' }}; --lq-on-brand: {{ lq_on_brand_color(business.primaryColor, business.secondaryColor) }};"
+    {% endif %}
 >
+    {% include '_theme_toggle.html.twig' %}
     {% block body %}{% endblock %}
 
-    <script src="{{ asset('js/app-base.js') }}"></script>
+    <script src="{{ asset('js/app-base.js') }}?v=20261209"></script>
     {% block page_javascripts %}{% endblock %}
 </body>
 </html>
