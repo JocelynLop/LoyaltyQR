@@ -1,0 +1,94 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Ficha de un cliente puntual (`/dashboard/clientes/{id}` —
+    `Controller\Business\CustomerController::detail`). Solo accesible si el cliente
+    tiene al menos una tarjeta con ESTE negocio (ver el filtro en el controlador).
+    Variables: `business`, `customer`, `cards` (solo las de este negocio).
+#}
+
+{% block title %}{{ customer.name }} — Clientes{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261209">
+{% endblock %}
+
+{% block body %}
+<div class="dash-page">
+    {% include 'business/_topbar.html.twig' with { activeTab: 'clients' } %}
+
+    <main class="dash-container dash-container--narrow">
+        {% include '_back_link.html.twig' with {href: path('app_business_clients'), label: 'Volver a clientes'} %}
+
+        <div class="dash-section-head">
+            <h1 class="dash-section-title lq-font-display">{{ customer.name }}</h1>
+        </div>
+
+        <section class="dash-panel">
+            <h2 class="dash-panel-title lq-font-display">Datos de registro</h2>
+            <div class="dash-form-grid">
+                <div class="dash-field">
+                    <span class="dash-label">Teléfono</span>
+                    <p class="dash-input" style="background:var(--lq-bg-subtle);">{{ customer.phone }}</p>
+                </div>
+                <div class="dash-field">
+                    <span class="dash-label">Correo</span>
+                    <p class="dash-input" style="background:var(--lq-bg-subtle);">{{ customer.email ?: 'No proporcionado' }}</p>
+                </div>
+                <div class="dash-field">
+                    <span class="dash-label">Sexo</span>
+                    <p class="dash-input" style="background:var(--lq-bg-subtle);">{{ customer.sex ?: 'No proporcionado' }}</p>
+                </div>
+                <div class="dash-field">
+                    <span class="dash-label">Cumpleaños</span>
+                    <p class="dash-input" style="background:var(--lq-bg-subtle);">
+                        {{ customer.birthDay and customer.birthMonth ? customer.birthDay ~ '/' ~ customer.birthMonth : 'No proporcionado' }}
+                    </p>
+                </div>
+                <div class="dash-field">
+                    <span class="dash-label">Cliente desde</span>
+                    <p class="dash-input" style="background:var(--lq-bg-subtle);">{{ customer.registeredAt|date('d/m/Y') }}</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="dash-panel">
+            <h2 class="dash-panel-title lq-font-display">Tarjetas en este negocio</h2>
+            <div class="dash-table-wrap">
+                <table class="dash-table">
+                    <thead>
+                        <tr>
+                            <th>Programa</th>
+                            <th>Sellos</th>
+                            <th>Canjes</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for card in cards %}
+                            {% set isReady = card.currentStamps >= card.program.requiredStamps %}
+                            <tr>
+                                <td>{{ card.program.title }}</td>
+                                <td class="dash-td-strong">{{ card.currentStamps }} / {{ card.program.requiredStamps }}</td>
+                                <td>{{ card.redeemedCount }}</td>
+                                <td>
+                                    <span class="dash-pill {{ isReady ? 'dash-pill--ready' : '' }}">
+                                        {{ isReady ? 'Lista para canje' : 'Activa' }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" target="_blank" class="dash-mini-btn dash-mini-btn--ghost">
+                                        Ver tarjeta
+                                    </a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}

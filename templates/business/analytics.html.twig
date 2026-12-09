@@ -14,7 +14,7 @@
 {% block title %}Analíticas — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
     <link rel="stylesheet" href="{{ asset('css/analytics.css') }}?v=20261207">
 {% endblock %}
 
@@ -24,9 +24,11 @@
 
     <main class="dash-container">
         <div class="dash-section-head">
-            <h1 class="dash-section-title lq-font-display">Analíticas</h1>
+            <h1 class="dash-section-title lq-font-display">Clientes</h1>
             <p class="dash-section-sub">Visitas, sellos y canjes de tus clientes a lo largo del tiempo.</p>
         </div>
+
+        {% include 'business/_customer_tabs.html.twig' with { activeSub: 'graphs' } %}
 
         {% if not hasCards %}
             <section class="dash-panel" style="text-align:center;">

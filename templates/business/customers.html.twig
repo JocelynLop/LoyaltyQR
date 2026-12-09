@@ -1,0 +1,130 @@
+{% extends 'base.html.twig' %}
+
+{#
+    Sección "Clientes" del panel de negocio (`/dashboard/clientes` —
+    `Controller\Business\CustomerController::list`/`::updateSettings`).
+    Dos pestañas propias de este controlador (la tercera, "Gráficas", es
+    `AnalyticsController` — ver `_customer_tabs.html.twig`):
+    - `list` (por defecto): un cliente distinto por fila (no una tarjeta), con botón
+      "Ver información" hacia `customer_detail.html.twig`.
+    - `settings`: qué datos pide el negocio al registrar un cliente nuevo
+      (`Business::askEmail/askSex/askBirthdate`).
+    Variables: `business`, `tab`, y en `list`: `rows`, `search`, `totalCount`.
+#}
+
+{% block title %}Clientes — {{ business.businessName }}{% endblock %}
+
+{% block page_stylesheets %}
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261209">
+{% endblock %}
+
+{% block body %}
+<div class="dash-page">
+    {% include 'business/_topbar.html.twig' with { activeTab: 'clients' } %}
+
+    <main class="dash-container">
+        <div class="dash-section-head">
+            <h1 class="dash-section-title lq-font-display">Clientes</h1>
+            <p class="dash-section-sub">Perfil de tus clientes y qué datos pedirles al registrarse.</p>
+        </div>
+
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="dash-flash dash-flash--{{ label }}" role="status">{{ message }}</div>
+            {% endfor %}
+        {% endfor %}
+
+        {% include 'business/_customer_tabs.html.twig' with { activeSub: tab } %}
+
+        {% if tab == 'settings' %}
+            <section class="dash-panel">
+                <h2 class="dash-panel-title lq-font-display">Datos que pides al registrarte</h2>
+                <p class="dash-panel-sub">El nombre y el teléfono siempre son obligatorios. Estos tres son los únicos opcionales.</p>
+
+                <form method="post" action="{{ path('app_business_customer_settings_update') }}" class="admin-form">
+                    <div class="dash-form-grid">
+                        {% for item in [
+                            {field: 'ask_email', label: 'Correo electrónico', current: business.askEmail},
+                            {field: 'ask_sex', label: 'Sexo', current: business.askSex},
+                            {field: 'ask_birthdate', label: 'Fecha de nacimiento (día y mes)', current: business.askBirthdate},
+                        ] %}
+                            <div class="dash-field">
+                                <span class="dash-label">{{ item.label }}</span>
+                                <div class="shape-picker-row">
+                                    {% for value, valueLabel in {off: 'No pedir', optional: 'Opcional', required: 'Obligatorio'} %}
+                                        <label class="shape-option">
+                                            <input type="radio" name="{{ item.field }}" value="{{ value }}" {{ item.current == value ? 'checked' : '' }}>
+                                            <span class="shape-option-pill">{{ valueLabel }}</span>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+
+                    <input type="hidden" name="_token" value="{{ csrf_token('business_customer_settings') }}">
+
+                    <div class="admin-form-actions">
+                        <button type="submit" class="dash-btn dash-btn--primary">Guardar</button>
+                    </div>
+                </form>
+            </section>
+        {% else %}
+            <section class="dash-section">
+                <form method="get" action="{{ path('app_business_clients') }}" class="dash-cards-toolbar">
+                    <input
+                        type="search"
+                        name="q"
+                        value="{{ search }}"
+                        class="dash-input"
+                        placeholder="Buscar por nombre, correo o teléfono..."
+                        autocomplete="off"
+                    >
+                    <span class="dash-cards-search-count">{{ totalCount }} cliente{{ totalCount == 1 ? '' : 's' }}</span>
+                </form>
+
+                {% if rows is empty %}
+                    <div class="dash-empty">
+                        <p class="dash-empty-title lq-font-display">
+                            {{ search ? 'Sin resultados para "' ~ search ~ '"' : 'Todavía no tienes clientes registrados' }}
+                        </p>
+                        <p class="dash-empty-desc">Cuando se registren escaneando tu QR aparecerán aquí.</p>
+                    </div>
+                {% else %}
+                    <div class="dash-table-wrap">
+                        <table class="dash-table">
+                            <thead>
+                                <tr>
+                                    <th>Cliente</th>
+                                    <th>Teléfono</th>
+                                    <th>Correo</th>
+                                    <th>Programas</th>
+                                    <th>Cliente desde</th>
+                                    <th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in rows %}
+                                    <tr>
+                                        <td class="dash-td-strong">{{ row.customer.name }}</td>
+                                        <td>{{ row.customer.phone }}</td>
+                                        <td>{{ row.customer.email ?: '—' }}</td>
+                                        <td>{{ row.programTitles|join(', ') }}</td>
+                                        <td>{{ row.customer.registeredAt|date('d/m/Y') }}</td>
+                                        <td>
+                                            <a href="{{ path('app_business_customer_detail', {id: row.customer.id}) }}" class="dash-mini-btn dash-mini-btn--ghost">
+                                                Ver información
+                                            </a>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+        {% endif %}
+    </main>
+</div>
+{% endblock %}

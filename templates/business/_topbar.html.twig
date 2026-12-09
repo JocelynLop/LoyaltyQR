@@ -1,7 +1,8 @@
 {#
     Parcial reutilizable de cabecera y navegación del panel de negocios.
     Variables requeridas: `business` (entidad autenticada) y `activeTab`
-    (`dashboard` | `scan` | `movements` | `inactive` | `analytics` | `customization` | `customer_link` | `account`).
+    (`dashboard` | `programs` | `clients` | `scan` | `movements` | `inactive` | `analytics`
+    | `customization` | `customer_link` | `account`).
 
     `.dash-business-meta`, `.dash-actions`, `.dash-expiry-banner` y `.dash-nav-wrap` son
     hijos DIRECTOS de `.dash-topbar` (sin wrapper), EN ESTE ORDEN a propósito: en móvil
@@ -26,10 +27,6 @@
     </div>
 
     <div class="dash-actions">
-        <a href="{{ path('app_program_new') }}" class="dash-btn dash-btn--primary">
-            + Nuevo Programa
-        </a>
-        {% include '_theme_toggle.html.twig' %}
         <a href="{{ path('app_logout') }}" class="dash-btn dash-btn--ghost">
             Salir
         </a>
@@ -46,6 +43,12 @@
             <a href="{{ path('app_business_dashboard') }}" class="dash-nav-link {{ activeTab == 'dashboard' ? 'is-active' : '' }}">
                 Resumen
             </a>
+            <a href="{{ path('app_business_programs') }}" class="dash-nav-link {{ activeTab == 'programs' ? 'is-active' : '' }}">
+                Programas
+            </a>
+            <a href="{{ path('app_business_clients') }}" class="dash-nav-link {{ activeTab == 'clients' or activeTab == 'analytics' ? 'is-active' : '' }}">
+                Clientes
+            </a>
             <a href="{{ path('app_business_scan') }}" class="dash-nav-link {{ activeTab == 'scan' ? 'is-active' : '' }}">
                 Escanear QR
             </a>
@@ -54,9 +57,6 @@
             </a>
             <a href="{{ path('app_business_inactive') }}" class="dash-nav-link {{ activeTab == 'inactive' ? 'is-active' : '' }}">
                 Inactivos / WhatsApp
-            </a>
-            <a href="{{ path('app_business_analytics') }}" class="dash-nav-link {{ activeTab == 'analytics' ? 'is-active' : '' }}">
-                Analíticas
             </a>
             <a href="{{ path('app_business_customization') }}" class="dash-nav-link {{ activeTab == 'customization' ? 'is-active' : '' }}">
                 Personalización

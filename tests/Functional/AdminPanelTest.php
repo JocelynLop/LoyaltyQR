@@ -173,7 +173,10 @@ class AdminPanelTest extends WebTestCase
 
         // El cliente de pruebas necesita una petición real previa para que `getRequest()`
         // (usado por `csrfToken()`) tenga algo que devolver (ver `CriticalFlowsTest::stampCard()`).
-        $this->client->request('GET', '/dashboard');
+        // Tiene que ser `/dashboard/programas` (no `/dashboard`): ese token solo se genera y
+        // persiste en sesión cuando Twig realmente lo renderiza vía `csrf_token(...)`, y la
+        // cuadrícula de programas vive ahí desde que se separó del resumen.
+        $this->client->request('GET', '/dashboard/programas');
         $token = $this->csrfToken('program_archive_' . $archived->getId());
         $this->client->request('POST', '/program/' . $archived->getId() . '/archive', ['_token' => $token]);
 

@@ -44,12 +44,9 @@ class BusinessDashboardController extends AbstractController
      */
     #[Route('/dashboard', name: 'app_business_dashboard')]
     public function index(
-        Request $request,
         RewardProgramRepository $programRepository,
         LoyaltyCardRepository $cardRepository,
         StampTransactionRepository $transactionRepository,
-        QrCodeService $qrCodeService,
-        PublicUrlService $publicUrlService,
         EntityManagerInterface $em,
     ): Response {
         /** @var Business $business */
@@ -63,8 +60,51 @@ class BusinessDashboardController extends AbstractController
             $em,
         );
 
+        return $this->render('business/dashboard.html.twig', [
+            'business' => $business,
+            'programCount' => count($snapshot['programs']),
+            'cards' => $snapshot['cards'],
+            'todayMovementsCount' => $snapshot['todayMovementsCount'],
+            'inactiveCount' => $snapshot['inactiveCount'],
+            'stampedTodayMap' => $snapshot['stampedTodayMap'],
+            'dashboardSignature' => $snapshot['signature'],
+        ]);
+    }
+
+    /**
+     * Programas de recompensa del negocio (`/dashboard/programas`), separado del resumen:
+     * cuadrícula de 3 columnas con su QR público grande (antes vivía en `index`, mezclado
+     * con la tabla operativa de tarjetas de clientes).
+     */
+    #[Route('/dashboard/programas', name: 'app_business_programs', methods: ['GET'])]
+    public function programs(
+        Request $request,
+        RewardProgramRepository $programRepository,
+        QrCodeService $qrCodeService,
+        PublicUrlService $publicUrlService,
+    ): Response {
+        /** @var Business $business */
+        $business = $this->getUser();
+
+        $programs = $programRepository->findBy(['business' => $business], ['id' => 'DESC']);
+        $programQrs = $this->buildProgramQrs($programs, $request, $qrCodeService, $publicUrlService);
+
+        return $this->render('business/programs.html.twig', [
+            'business' => $business,
+            'programs' => $programs,
+            'programQrs' => $programQrs,
+        ]);
+    }
+
+    /** @param RewardProgram[] $programs */
+    private function buildProgramQrs(
+        array $programs,
+        Request $request,
+        QrCodeService $qrCodeService,
+        PublicUrlService $publicUrlService,
+    ): array {
         $programQrs = [];
-        foreach ($snapshot['programs'] as $program) {
+        foreach ($programs as $program) {
             $relativePath = $this->generateUrl(
                 'app_program_public',
                 ['token' => $program->getQrToken()],
@@ -76,16 +116,7 @@ class BusinessDashboardController extends AbstractController
             ];
         }
 
-        return $this->render('business/dashboard.html.twig', [
-            'business' => $business,
-            'programs' => $snapshot['programs'],
-            'cards' => $snapshot['cards'],
-            'programQrs' => $programQrs,
-            'todayMovementsCount' => $snapshot['todayMovementsCount'],
-            'inactiveCount' => $snapshot['inactiveCount'],
-            'stampedTodayMap' => $snapshot['stampedTodayMap'],
-            'dashboardSignature' => $snapshot['signature'],
-        ]);
+        return $programQrs;
     }
 
     /**

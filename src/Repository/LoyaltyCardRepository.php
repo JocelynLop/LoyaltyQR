@@ -34,6 +34,25 @@ class LoyaltyCardRepository extends ServiceEntityRepository
     }
 
     /**
+     * Todas las tarjetas de un negocio con su cliente y programa precargados (evita el
+     * problema N+1 al agrupar por cliente en PHP para `CustomerController::list`).
+     *
+     * @return list<LoyaltyCard>
+     */
+    public function findAllForBusinessWithCustomerAndProgram(Business $business): array
+    {
+        return $this->createQueryBuilder('lc')
+            ->select('lc', 'customer', 'program')
+            ->join('lc.customer', 'customer')
+            ->join('lc.program', 'program')
+            ->andWhere('lc.business = :business')
+            ->setParameter('business', $business)
+            ->orderBy('customer.registeredAt', 'DESC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
      * Encuentra las tarjetas de un negocio que llevan al menos `$daysThreshold` días sin actividad.
      *
      * Cómo calcula la última actividad:

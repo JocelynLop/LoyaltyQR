@@ -1664,3 +1664,23 @@
         margin: 0 auto;
     }
 }
+
+/*
+    Página dedicada "Programas" (`business/programs.html.twig`, antes mezclada con la
+    tabla operativa de tarjetas en el resumen): QR bien grande y, si hay menos de 3
+    programas, la fila se centra en vez de estirarse a lo ancho completo.
+    Van al final del archivo a propósito: `.dash-qr-frame` cambia de tamaño en 2
+    breakpoints más arriba y, con la misma especificidad, gana la regla que aparece
+    después en el CSS.
+*/
+.dash-qr-frame--lg {
+    width: 168px;
+    height: 168px;
+}
+
+@media (min-width: 1024px) {
+    .dash-programs-grid--lg {
+        grid-template-columns: repeat(3, minmax(0, 400px));
+        justify-content: center;
+    }
+}

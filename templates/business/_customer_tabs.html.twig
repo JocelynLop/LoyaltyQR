@@ -1,0 +1,13 @@
+{#
+    Barra de pestañas compartida por las 3 vistas de la sección "Clientes": lista
+    (`business/customers.html.twig?tab=list`), gráficas (página aparte, ya existente,
+    `AnalyticsController`) y configuración de registro (`?tab=settings`). Viven en 2
+    controladores distintos para no tocar `AnalyticsController` (ya probado), pero
+    comparten esta misma barra para sentirse como una sola sección.
+    Variable requerida: `activeSub` (`list` | `graphs` | `settings`).
+#}
+<nav class="lq-tabs" aria-label="Secciones de clientes">
+    <a href="{{ path('app_business_clients', {tab: 'list'}) }}" class="lq-tab-link {{ activeSub == 'list' ? 'is-active' : '' }}">Lista de clientes</a>
+    <a href="{{ path('app_business_analytics') }}" class="lq-tab-link {{ activeSub == 'graphs' ? 'is-active' : '' }}">Gráficas</a>
+    <a href="{{ path('app_business_clients', {tab: 'settings'}) }}" class="lq-tab-link {{ activeSub == 'settings' ? 'is-active' : '' }}">Datos de registro</a>
+</nav>
