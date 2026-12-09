@@ -105,12 +105,12 @@ class AdminSubscriptionTest extends WebTestCase
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         ));
 
-        $crawler = $this->client->request('GET', '/dashboard/cuenta');
+        $crawler = $this->client->request('GET', '/dashboard/cuenta?tab=subscription');
         $this->assertResponseIsSuccessful();
         $form = $crawler->selectButton('Enviar comprobante')->form();
         $form['proofFile']->upload($tmpFile);
         $this->client->submit($form);
-        $this->assertResponseRedirects('/dashboard/cuenta');
+        $this->assertResponseRedirects('/dashboard/cuenta?tab=subscription');
 
         $freshEm = static::getContainer()->get(EntityManagerInterface::class);
         $reloaded = $freshEm->getRepository(Business::class)->find($business->getId());

@@ -47,7 +47,7 @@ class BusinessAccountController extends AbstractController
                 if ($error === null) {
                     $this->addFlash('success', 'Comprobante enviado. El administrador lo revisará pronto.');
 
-                    return $this->redirectToRoute('app_business_account');
+                    return $this->redirectToRoute('app_business_account', ['tab' => 'subscription']);
                 }
             } else {
                 if (!$this->isCsrfTokenValid('business_account_update', (string) $request->request->get('_token'))) {
@@ -97,10 +97,13 @@ class BusinessAccountController extends AbstractController
             }
         }
 
+        $tab = $request->query->get('tab') === 'subscription' ? 'subscription' : 'account';
+
         return $this->render('business/account.html.twig', [
             'business' => $business,
             'paymentSettings' => $paymentSettingsRepository->getOrCreate(),
             'error' => $error,
+            'tab' => $tab,
         ]);
     }
 

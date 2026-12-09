@@ -62,7 +62,7 @@ class LegalPagesTest extends WebTestCase
         $this->em->flush();
 
         $this->client->loginUser($business);
-        $this->client->request('GET', '/dashboard/cuenta');
+        $this->client->request('GET', '/dashboard/cuenta?tab=subscription');
         $this->assertResponseIsSuccessful();
 
         $content = (string) $this->client->getResponse()->getContent();

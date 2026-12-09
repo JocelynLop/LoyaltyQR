@@ -1,27 +1,30 @@
 {% extends 'base.html.twig' %}
 
 {#
-    "Cuenta" del negocio (`/dashboard/cuenta` — `Controller\Business\BusinessAccountController`).
-    Tres bloques independientes: datos de acceso (usuario/contraseña/clave, exige
-    contraseña actual), resumen de plan/vencimiento, y comprobante de pago.
-    Variables: `business`, `paymentSettings`, `error`.
+    "Cuenta" del negocio (`/dashboard/cuenta?tab=account|subscription` —
+    `Controller\Business\BusinessAccountController`). Dos pestañas server-rendered
+    (sin JS, mismo patrón que `.lq-tabs` en `app-base.css`):
+    - `account` (por defecto): usuario/contraseña/clave de recuperación, exige la
+      contraseña actual.
+    - `subscription`: plan, vencimiento y comprobante de pago.
+    Variables: `business`, `paymentSettings`, `error`, `tab`.
 #}
 
 {% block title %}Mi cuenta — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
-    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261206">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261209">
 {% endblock %}
 
 {% block body %}
 <div class="dash-page">
     {% include 'business/_topbar.html.twig' with {activeTab: 'account'} %}
 
-    <main class="dash-container dash-container--narrow">
+    <main class="dash-container">
         <div class="dash-section-head">
-            <h1 class="dash-section-title lq-font-display">Mi cuenta</h1>
-            <p class="dash-section-sub">Usuario, contraseña, clave de recuperación, plan y suscripción.</p>
+            <h1 class="dash-section-title lq-font-display">Cuenta</h1>
+            <p class="dash-section-sub">Acceso, plan, suscripción y comprobante de pago.</p>
         </div>
 
         {% for label, messages in app.flashes %}
@@ -34,103 +37,138 @@
             <div class="dash-flash dash-flash--error" role="alert">{{ error }}</div>
         {% endif %}
 
-        <section class="dash-panel">
-            <h2 class="dash-section-title lq-font-display" style="font-size:18px;">Acceso</h2>
-            <form method="post" action="{{ path('app_business_account') }}" class="admin-form">
-                <input type="hidden" name="form_name" value="credentials">
+        <nav class="lq-tabs" aria-label="Secciones de cuenta">
+            <a href="{{ path('app_business_account', {tab: 'account'}) }}" class="lq-tab-link {{ tab == 'account' ? 'is-active' : '' }}">Mi cuenta</a>
+            <a href="{{ path('app_business_account', {tab: 'subscription'}) }}" class="lq-tab-link {{ tab == 'subscription' ? 'is-active' : '' }}">Mi suscripción</a>
+        </nav>
 
-                <div class="dash-field">
-                    <label for="accUsername" class="dash-label">Usuario</label>
-                    <input type="text" name="username" id="accUsername" value="{{ business.username }}" required class="dash-input">
+        {% if tab == 'subscription' %}
+            <section class="dash-panel">
+                <h2 class="dash-panel-title lq-font-display">Plan y suscripción</h2>
+                <div class="dash-form-grid">
+                    <div class="dash-field">
+                        <span class="dash-label">Número de cuenta</span>
+                        <p class="dash-input" style="background:var(--lq-bg-subtle);">{{ business.customerNumber }}</p>
+                    </div>
+                    <div class="dash-field">
+                        <span class="dash-label">Plan actual</span>
+                        <p class="dash-input" style="background:var(--lq-bg-subtle);">
+                            {{ business.plan ? business.plan.name : 'Sin plan asignado' }}{% if business.plan %} — ${{ business.plan.monthlyCost }}/mes{% endif %}
+                        </p>
+                    </div>
+                    <div class="dash-field">
+                        <span class="dash-label">Límites</span>
+                        <p class="dash-input" style="background:var(--lq-bg-subtle);">
+                            {{ business.programLimit ?? 'Sin límite' }} programas · {{ business.customerLimit ?? 'Sin límite' }} clientes
+                        </p>
+                    </div>
+                    <div class="dash-field">
+                        <span class="dash-label">Vencimiento</span>
+                        <p class="dash-input" style="background:var(--lq-bg-subtle);">
+                            {{ business.subscriptionExpiresAt ? business.subscriptionExpiresAt|date('d/m/Y') : 'Sin vencimiento configurado' }}
+                        </p>
+                    </div>
                 </div>
+            </section>
 
-                <div class="dash-field">
-                    <label for="accPassword" class="dash-label">Nueva contraseña (opcional)</label>
-                    <input type="password" name="password" id="accPassword" autocomplete="new-password" minlength="6" placeholder="Déjalo vacío para no cambiarla" class="dash-input">
+            <section class="dash-panel">
+                <h2 class="dash-panel-title lq-font-display">Comprobante de pago</h2>
+
+                <div class="dash-form-grid">
+                    <div class="dash-field dash-field--full">
+                        {% if paymentSettings.bankName or paymentSettings.clabe %}
+                            <div class="dash-empty" style="text-align:left;padding:14px;">
+                                {% if paymentSettings.bankName %}<p>Banco: <strong>{{ paymentSettings.bankName }}</strong></p>{% endif %}
+                                {% if paymentSettings.clabe %}<p>CLABE: <strong>{{ paymentSettings.clabe }}</strong></p>{% endif %}
+                                {% if paymentSettings.accountHolder %}<p>Titular: <strong>{{ paymentSettings.accountHolder }}</strong></p>{% endif %}
+                                <p>Concepto/referencia: <strong>{{ business.customerNumber }}</strong></p>
+                                {% if paymentSettings.instructions %}<p>{{ paymentSettings.instructions }}</p>{% endif %}
+                            </div>
+                        {% endif %}
+
+                        {% if paymentSettings.termsText %}
+                            <p class="admin-field-help" style="margin-top:12px;">{{ paymentSettings.termsText }}</p>
+                        {% endif %}
+                        <p class="admin-field-help">
+                            Consulta los <a href="{{ path('app_legal_terms') }}">Términos de Servicio</a> para conocer el alcance de esta responsabilidad.
+                        </p>
+
+                        <p class="admin-field-help">
+                            Estado del comprobante:
+                            {% if business.paymentProofStatus == 'pending' %}
+                                <span class="dash-pill dash-pill--warning">Pendiente de revisión</span>
+                            {% elseif business.paymentProofStatus == 'approved' %}
+                                <span class="dash-badge dash-badge--active">Aprobado</span>
+                            {% elseif business.paymentProofStatus == 'rejected' %}
+                                <span class="dash-pill dash-pill--blocked">Rechazado{{ business.paymentRejectionReason ? ': ' ~ business.paymentRejectionReason : '' }}</span>
+                            {% else %}
+                                Sin comprobante enviado
+                            {% endif %}
+                        </p>
+                    </div>
+
+                    <div class="dash-field dash-field--full">
+                        <form method="post" action="{{ path('app_business_account') }}" enctype="multipart/form-data" class="admin-form">
+                            <input type="hidden" name="form_name" value="proof">
+                            <div class="dash-field">
+                                <label for="proofFile" class="dash-label">Subir comprobante (imagen o PDF, máx. 5 MB)</label>
+                                <input type="file" name="proofFile" id="proofFile" accept="image/png,image/jpeg,image/webp,application/pdf" required class="dash-input dash-input--file">
+                            </div>
+                            <input type="hidden" name="_token" value="{{ csrf_token('business_payment_proof') }}">
+                            <div class="admin-form-actions">
+                                <button type="submit" class="dash-btn dash-btn--primary">Enviar comprobante</button>
+                            </div>
+                        </form>
+                    </div>
                 </div>
+            </section>
+        {% else %}
+            <section class="dash-panel">
+                <h2 class="dash-panel-title lq-font-display">Acceso</h2>
+                <form method="post" action="{{ path('app_business_account') }}" class="admin-form">
+                    <input type="hidden" name="form_name" value="credentials">
 
-                <div class="dash-field">
-                    <label for="accPasswordConfirm" class="dash-label">Confirmar nueva contraseña</label>
-                    <input type="password" name="password_confirm" id="accPasswordConfirm" autocomplete="new-password" minlength="6" class="dash-input">
-                </div>
+                    <div class="dash-form-grid">
+                        <div class="dash-field dash-field--full">
+                            <label for="accUsername" class="dash-label">Usuario</label>
+                            <input type="text" name="username" id="accUsername" value="{{ business.username }}" required class="dash-input">
+                        </div>
 
-                <div class="dash-field">
-                    <label for="accKey" class="dash-label">Nueva clave de recuperación (opcional)</label>
-                    <input type="text" name="recovery_key" id="accKey" maxlength="4" placeholder="Déjalo vacío para no cambiarla" class="dash-input" style="text-transform:uppercase;">
-                </div>
+                        <div class="dash-field">
+                            <label for="accPassword" class="dash-label">Nueva contraseña (opcional)</label>
+                            <input type="password" name="password" id="accPassword" autocomplete="new-password" minlength="6" placeholder="Déjalo vacío para no cambiarla" class="dash-input">
+                        </div>
 
-                <div class="dash-field">
-                    <label for="accKeyConfirm" class="dash-label">Confirmar nueva clave</label>
-                    <input type="text" name="recovery_key_confirm" id="accKeyConfirm" maxlength="4" class="dash-input" style="text-transform:uppercase;">
-                </div>
+                        <div class="dash-field">
+                            <label for="accPasswordConfirm" class="dash-label">Confirmar nueva contraseña</label>
+                            <input type="password" name="password_confirm" id="accPasswordConfirm" autocomplete="new-password" minlength="6" class="dash-input">
+                        </div>
 
-                <div class="dash-field">
-                    <label for="accCurrentPassword" class="dash-label">Contraseña actual</label>
-                    <input type="password" name="current_password" id="accCurrentPassword" autocomplete="current-password" required class="dash-input">
-                    <p class="admin-field-help">Necesaria para confirmar cualquier cambio de esta sección.</p>
-                </div>
+                        <div class="dash-field">
+                            <label for="accKey" class="dash-label">Nueva clave de recuperación (opcional)</label>
+                            <input type="text" name="recovery_key" id="accKey" maxlength="4" placeholder="Déjalo vacío para no cambiarla" class="dash-input" style="text-transform:uppercase;">
+                        </div>
 
-                <input type="hidden" name="_token" value="{{ csrf_token('business_account_update') }}">
+                        <div class="dash-field">
+                            <label for="accKeyConfirm" class="dash-label">Confirmar nueva clave</label>
+                            <input type="text" name="recovery_key_confirm" id="accKeyConfirm" maxlength="4" class="dash-input" style="text-transform:uppercase;">
+                        </div>
 
-                <div class="admin-form-actions">
-                    <button type="submit" class="dash-btn dash-btn--primary">Guardar cambios</button>
-                </div>
-            </form>
-        </section>
+                        <div class="dash-field dash-field--full">
+                            <label for="accCurrentPassword" class="dash-label">Contraseña actual</label>
+                            <input type="password" name="current_password" id="accCurrentPassword" autocomplete="current-password" required class="dash-input">
+                            <p class="admin-field-help">Necesaria para confirmar cualquier cambio de esta sección.</p>
+                        </div>
+                    </div>
 
-        <section class="dash-panel">
-            <h2 class="dash-section-title lq-font-display" style="font-size:18px;">Plan y suscripción</h2>
-            <p>Número de cuenta: <strong>{{ business.customerNumber }}</strong></p>
-            <p>Plan actual: <strong>{{ business.plan ? business.plan.name : 'Sin plan asignado' }}</strong>{% if business.plan %} — ${{ business.plan.monthlyCost }}/mes{% endif %}</p>
-            <p>Límite de programas: {{ business.programLimit ?? 'Sin límite' }} · Límite de clientes: {{ business.customerLimit ?? 'Sin límite' }}</p>
-            <p>Vencimiento: {{ business.subscriptionExpiresAt ? business.subscriptionExpiresAt|date('d/m/Y') : 'Sin vencimiento configurado' }}</p>
-        </section>
+                    <input type="hidden" name="_token" value="{{ csrf_token('business_account_update') }}">
 
-        <section class="dash-panel">
-            <h2 class="dash-section-title lq-font-display" style="font-size:18px;">Comprobante de pago</h2>
-
-            {% if paymentSettings.bankName or paymentSettings.clabe %}
-                <div class="dash-empty" style="text-align:left;padding:14px;">
-                    {% if paymentSettings.bankName %}<p>Banco: <strong>{{ paymentSettings.bankName }}</strong></p>{% endif %}
-                    {% if paymentSettings.clabe %}<p>CLABE: <strong>{{ paymentSettings.clabe }}</strong></p>{% endif %}
-                    {% if paymentSettings.accountHolder %}<p>Titular: <strong>{{ paymentSettings.accountHolder }}</strong></p>{% endif %}
-                    <p>Concepto/referencia: <strong>{{ business.customerNumber }}</strong></p>
-                    {% if paymentSettings.instructions %}<p>{{ paymentSettings.instructions }}</p>{% endif %}
-                </div>
-            {% endif %}
-
-            {% if paymentSettings.termsText %}
-                <p class="admin-field-help" style="margin-top:12px;">{{ paymentSettings.termsText }}</p>
-            {% endif %}
-            <p class="admin-field-help">
-                Consulta los <a href="{{ path('app_legal_terms') }}">Términos de Servicio</a> para conocer el alcance de esta responsabilidad.
-            </p>
-
-            <p class="admin-field-help">
-                Estado del comprobante:
-                {% if business.paymentProofStatus == 'pending' %}
-                    <span class="dash-pill dash-pill--warning">Pendiente de revisión</span>
-                {% elseif business.paymentProofStatus == 'approved' %}
-                    <span class="dash-badge dash-badge--active">Aprobado</span>
-                {% elseif business.paymentProofStatus == 'rejected' %}
-                    <span class="dash-pill dash-pill--blocked">Rechazado{{ business.paymentRejectionReason ? ': ' ~ business.paymentRejectionReason : '' }}</span>
-                {% else %}
-                    Sin comprobante enviado
-                {% endif %}
-            </p>
-
-            <form method="post" action="{{ path('app_business_account') }}" enctype="multipart/form-data" class="admin-form">
-                <input type="hidden" name="form_name" value="proof">
-                <div class="dash-field">
-                    <label for="proofFile" class="dash-label">Subir comprobante (imagen o PDF, máx. 5 MB)</label>
-                    <input type="file" name="proofFile" id="proofFile" accept="image/png,image/jpeg,image/webp,application/pdf" required class="dash-input">
-                </div>
-                <input type="hidden" name="_token" value="{{ csrf_token('business_payment_proof') }}">
-                <div class="admin-form-actions">
-                    <button type="submit" class="dash-btn dash-btn--primary">Enviar comprobante</button>
-                </div>
-            </form>
-        </section>
+                    <div class="admin-form-actions">
+                        <button type="submit" class="dash-btn dash-btn--primary">Guardar cambios</button>
+                    </div>
+                </form>
+            </section>
+        {% endif %}
     </main>
 </div>
 {% endblock %}

@@ -7,8 +7,8 @@
 {% block title %}{{ isNew ? 'Nuevo plan' : 'Editar ' ~ plan.name }} — Panel admin{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
-    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261206">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261209">
 {% endblock %}
 
 {% block body %}
@@ -28,25 +28,27 @@
 
         <section class="dash-panel">
             <form method="post" class="admin-form">
-                <div class="dash-field">
-                    <label for="planName" class="dash-label">Nombre</label>
-                    <input type="text" name="name" id="planName" value="{{ plan.name }}" required class="dash-input">
-                </div>
-                <div class="dash-field">
-                    <label for="planDescription" class="dash-label">Descripción</label>
-                    <textarea name="description" id="planDescription" rows="2" class="dash-input">{{ plan.description }}</textarea>
-                </div>
-                <div class="dash-field">
-                    <label for="planCost" class="dash-label">Costo mensual (MXN)</label>
-                    <input type="number" name="monthlyCost" id="planCost" value="{{ plan.monthlyCost }}" step="0.01" min="0" required class="dash-input">
-                </div>
-                <div class="dash-field">
-                    <label for="planProgramLimit" class="dash-label">Límite de programas activos</label>
-                    <input type="number" name="programLimit" id="planProgramLimit" value="{{ plan.programLimit }}" min="1" placeholder="Sin límite" class="dash-input">
-                </div>
-                <div class="dash-field">
-                    <label for="planCustomerLimit" class="dash-label">Límite de clientes</label>
-                    <input type="number" name="customerLimit" id="planCustomerLimit" value="{{ plan.customerLimit }}" min="1" placeholder="Sin límite" class="dash-input">
+                <div class="dash-form-grid">
+                    <div class="dash-field dash-field--full">
+                        <label for="planName" class="dash-label">Nombre</label>
+                        <input type="text" name="name" id="planName" value="{{ plan.name }}" required class="dash-input">
+                    </div>
+                    <div class="dash-field dash-field--full">
+                        <label for="planDescription" class="dash-label">Descripción</label>
+                        <textarea name="description" id="planDescription" rows="2" class="dash-input">{{ plan.description }}</textarea>
+                    </div>
+                    <div class="dash-field">
+                        <label for="planCost" class="dash-label">Costo mensual (MXN)</label>
+                        <input type="number" name="monthlyCost" id="planCost" value="{{ plan.monthlyCost }}" step="0.01" min="0" required class="dash-input">
+                    </div>
+                    <div class="dash-field">
+                        <label for="planProgramLimit" class="dash-label">Límite de programas activos</label>
+                        <input type="number" name="programLimit" id="planProgramLimit" value="{{ plan.programLimit }}" min="1" placeholder="Sin límite" class="dash-input">
+                    </div>
+                    <div class="dash-field">
+                        <label for="planCustomerLimit" class="dash-label">Límite de clientes</label>
+                        <input type="number" name="customerLimit" id="planCustomerLimit" value="{{ plan.customerLimit }}" min="1" placeholder="Sin límite" class="dash-input">
+                    </div>
                 </div>
 
                 <input type="hidden" name="_token" value="{{ csrf_token('admin_plan_form') }}">

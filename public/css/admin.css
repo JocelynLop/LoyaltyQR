@@ -6,7 +6,10 @@
  */
 
 .dash-container--narrow {
-    max-width: 680px;
+    /* Ancho suficiente para 2 columnas de campo (`.dash-form-grid`) sin que se vean
+       angostas — antes 680px dejaba los formularios en una sola columna apretada,
+       desperdiciando el espacio horizontal real del sidebar de escritorio. */
+    max-width: 880px;
 }
 
 .dash-btn--danger {
