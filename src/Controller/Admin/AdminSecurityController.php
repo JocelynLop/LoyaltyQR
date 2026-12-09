@@ -78,8 +78,8 @@ class AdminSecurityController extends AbstractController
 
             if (!$this->isCsrfTokenValid('admin_set_password', (string) $request->request->get('_token'))) {
                 $error = 'La sesión del formulario expiró. Intenta nuevamente.';
-            } elseif (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
-                $error = sprintf('La contraseña debe tener al menos %d caracteres.', self::MIN_PASSWORD_LENGTH);
+            } elseif (mb_strlen($password) < self::MIN_PASSWORD_LENGTH || preg_match('/\d/', $password) !== 1) {
+                $error = sprintf('La contraseña debe tener al menos %d caracteres e incluir al menos un número.', self::MIN_PASSWORD_LENGTH);
             } elseif ($password !== $confirm) {
                 $error = 'Las contraseñas no coinciden.';
             } else {

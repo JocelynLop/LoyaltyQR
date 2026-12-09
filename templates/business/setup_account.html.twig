@@ -10,7 +10,7 @@
 {% block title %}Configura tu cuenta — Loyalty QR{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/login.css') }}?v=20261206">
+    <link rel="stylesheet" href="{{ asset('css/login.css') }}?v=20261208">
 {% endblock %}
 
 {% block body %}
@@ -45,32 +45,46 @@
                 <div class="login-alert login-alert--error" role="alert">{{ error }}</div>
             {% endif %}
 
-            <form method="post" action="{{ path('app_business_setup') }}" class="login-form js-submit-lock">
+            <form method="post" action="{{ path('app_business_setup') }}" class="login-form js-submit-lock" data-validate-pw>
                 <div class="login-field">
                     <label for="setupPassword" class="login-label">Nueva contraseña</label>
                     <div class="login-password-wrap">
-                        <input type="password" name="password" id="setupPassword" autocomplete="new-password" required minlength="6" placeholder="••••••••" class="login-input login-input--password">
-                        <button type="button" class="login-toggle-pass js-toggle-password" data-target="setupPassword" aria-label="Mostrar u ocultar contraseña">Ver</button>
+                        <input type="password" name="password" id="setupPassword" autocomplete="new-password" required minlength="6" placeholder="••••••••" class="login-input login-input--password" data-pw-rules="len6,digit">
+                        <button type="button" class="login-toggle-pass" data-toggle-password="setupPassword" aria-label="Mostrar u ocultar contraseña">{% include '_pw_toggle_icons.html.twig' %}</button>
                     </div>
+                    <ul class="pw-rules" data-pw-rules-for="setupPassword">
+                        <li class="pw-rule" data-rule="len6"><span class="pw-rule-dot"></span> Mínimo 6 caracteres</li>
+                        <li class="pw-rule" data-rule="digit"><span class="pw-rule-dot"></span> Al menos un número</li>
+                    </ul>
                 </div>
 
                 <div class="login-field">
                     <label for="setupPasswordConfirm" class="login-label">Confirmar contraseña</label>
                     <div class="login-password-wrap">
-                        <input type="password" name="password_confirm" id="setupPasswordConfirm" autocomplete="new-password" required minlength="6" placeholder="••••••••" class="login-input login-input--password">
-                        <button type="button" class="login-toggle-pass js-toggle-password" data-target="setupPasswordConfirm" aria-label="Mostrar u ocultar contraseña">Ver</button>
+                        <input type="password" name="password_confirm" id="setupPasswordConfirm" autocomplete="new-password" required minlength="6" placeholder="••••••••" class="login-input login-input--password" data-pw-match="setupPassword">
+                        <button type="button" class="login-toggle-pass" data-toggle-password="setupPasswordConfirm" aria-label="Mostrar u ocultar contraseña">{% include '_pw_toggle_icons.html.twig' %}</button>
                     </div>
+                    <ul class="pw-rules" data-pw-rules-for="setupPasswordConfirm">
+                        <li class="pw-rule" data-rule="match"><span class="pw-rule-dot"></span> Coincide con la contraseña</li>
+                    </ul>
                 </div>
 
                 <div class="login-field">
                     <label for="setupKey" class="login-label">Clave de recuperación (4 caracteres)</label>
-                    <input type="text" name="recovery_key" id="setupKey" maxlength="4" minlength="4" required placeholder="Ej. A7K2" class="login-input" style="text-transform:uppercase;">
-                    <p class="admin-field-help">Combina letras y números. La necesitarás si olvidas tu contraseña — el administrador no puede verla ni recuperarla por ti.</p>
+                    <input type="text" name="recovery_key" id="setupKey" maxlength="4" minlength="4" required placeholder="Ej. A7K2" class="login-input" style="text-transform:uppercase;" data-pw-rules="key4,keyformat">
+                    <ul class="pw-rules" data-pw-rules-for="setupKey">
+                        <li class="pw-rule" data-rule="key4"><span class="pw-rule-dot"></span> Exactamente 4 caracteres</li>
+                        <li class="pw-rule" data-rule="keyformat"><span class="pw-rule-dot"></span> Combina letra y número</li>
+                    </ul>
+                    <p class="admin-field-help">La necesitarás si olvidas tu contraseña — el administrador no puede verla ni recuperarla por ti.</p>
                 </div>
 
                 <div class="login-field">
                     <label for="setupKeyConfirm" class="login-label">Confirmar clave</label>
-                    <input type="text" name="recovery_key_confirm" id="setupKeyConfirm" maxlength="4" minlength="4" required placeholder="Ej. A7K2" class="login-input" style="text-transform:uppercase;">
+                    <input type="text" name="recovery_key_confirm" id="setupKeyConfirm" maxlength="4" minlength="4" required placeholder="Ej. A7K2" class="login-input" style="text-transform:uppercase;" data-pw-match="setupKey" data-pw-match-ci>
+                    <ul class="pw-rules" data-pw-rules-for="setupKeyConfirm">
+                        <li class="pw-rule" data-rule="match"><span class="pw-rule-dot"></span> Coincide con la clave</li>
+                    </ul>
                 </div>
 
                 <input type="hidden" name="_token" value="{{ csrf_token('business_setup') }}">

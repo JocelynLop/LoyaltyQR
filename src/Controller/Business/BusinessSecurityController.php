@@ -58,8 +58,8 @@ class BusinessSecurityController extends AbstractController
 
             if (!$this->isCsrfTokenValid('business_setup', (string) $request->request->get('_token'))) {
                 $error = 'La sesión del formulario expiró. Intenta nuevamente.';
-            } elseif (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
-                $error = sprintf('La contraseña debe tener al menos %d caracteres.', self::MIN_PASSWORD_LENGTH);
+            } elseif (!self::isValidPassword($password)) {
+                $error = sprintf('La contraseña debe tener al menos %d caracteres e incluir al menos un número.', self::MIN_PASSWORD_LENGTH);
             } elseif ($password !== $confirm) {
                 $error = 'Las contraseñas no coinciden.';
             } elseif (!self::isValidRecoveryKey($key)) {
@@ -123,8 +123,8 @@ class BusinessSecurityController extends AbstractController
                         $error = sprintf('Clave de recuperación incorrecta (%d/%d intentos).', $attempts, self::MAX_KEY_ATTEMPTS);
                     }
                     $em->flush();
-                } elseif (mb_strlen($password) < self::MIN_PASSWORD_LENGTH) {
-                    $error = sprintf('La nueva contraseña debe tener al menos %d caracteres.', self::MIN_PASSWORD_LENGTH);
+                } elseif (!self::isValidPassword($password)) {
+                    $error = sprintf('La nueva contraseña debe tener al menos %d caracteres e incluir al menos un número.', self::MIN_PASSWORD_LENGTH);
                 } elseif ($password !== $confirm) {
                     $error = 'Las contraseñas no coinciden.';
                 } else {
@@ -147,5 +147,11 @@ class BusinessSecurityController extends AbstractController
     public static function isValidRecoveryKey(string $key): bool
     {
         return (bool) preg_match('/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{4}$/', $key);
+    }
+
+    /** Mínimo `MIN_PASSWORD_LENGTH` caracteres e incluye al menos un dígito. */
+    public static function isValidPassword(string $password): bool
+    {
+        return mb_strlen($password) >= self::MIN_PASSWORD_LENGTH && preg_match('/\d/', $password) === 1;
     }
 }

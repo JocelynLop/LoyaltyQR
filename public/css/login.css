@@ -14,7 +14,8 @@
 .login-admin-link {
     position: absolute;
     top: 20px;
-    right: 16px;
+    /* 16px + 40px del botón flotante de tema + 10px de aire (ver `.lq-theme-fab`). */
+    right: 66px;
     z-index: 1;
     padding: 8px 16px;
     border-radius: 999px;
@@ -34,7 +35,7 @@
 @media (min-width: 768px) {
     .login-admin-link {
         top: 24px;
-        right: 24px;
+        right: 76px;
     }
 }
 

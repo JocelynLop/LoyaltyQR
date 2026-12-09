@@ -64,8 +64,8 @@ class BusinessAccountController extends AbstractController
                         $error = 'El usuario no puede estar vacío.';
                     } elseif (!$passwordHasher->isPasswordValid($business, $currentPassword)) {
                         $error = 'La contraseña actual no es correcta.';
-                    } elseif ($newPassword !== '' && mb_strlen($newPassword) < self::MIN_PASSWORD_LENGTH) {
-                        $error = sprintf('La nueva contraseña debe tener al menos %d caracteres.', self::MIN_PASSWORD_LENGTH);
+                    } elseif ($newPassword !== '' && !BusinessSecurityController::isValidPassword($newPassword)) {
+                        $error = sprintf('La nueva contraseña debe tener al menos %d caracteres e incluir al menos un número.', self::MIN_PASSWORD_LENGTH);
                     } elseif ($newPassword !== $newPasswordConfirm) {
                         $error = 'Las contraseñas nuevas no coinciden.';
                     } elseif ($newKey !== '' && !BusinessSecurityController::isValidRecoveryKey($newKey)) {

@@ -9,7 +9,7 @@
 {% block title %}Recuperar acceso — Loyalty QR{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/login.css') }}?v=20261206">
+    <link rel="stylesheet" href="{{ asset('css/login.css') }}?v=20261208">
 {% endblock %}
 
 {% block body %}
@@ -48,7 +48,7 @@
                     <div class="login-alert login-alert--error" role="alert">{{ error }}</div>
                 {% endif %}
 
-                <form method="post" action="{{ path('app_business_recovery') }}" class="login-form js-submit-lock">
+                <form method="post" action="{{ path('app_business_recovery') }}" class="login-form js-submit-lock" data-validate-pw>
                     <div class="login-field">
                         <label for="recUsername" class="login-label">Usuario</label>
                         <input type="text" name="username" id="recUsername" value="{{ username }}" required class="login-input">
@@ -62,17 +62,24 @@
                     <div class="login-field">
                         <label for="recPassword" class="login-label">Nueva contraseña</label>
                         <div class="login-password-wrap">
-                            <input type="password" name="password" id="recPassword" autocomplete="new-password" required minlength="6" placeholder="••••••••" class="login-input login-input--password">
-                            <button type="button" class="login-toggle-pass js-toggle-password" data-target="recPassword" aria-label="Mostrar u ocultar contraseña">Ver</button>
+                            <input type="password" name="password" id="recPassword" autocomplete="new-password" required minlength="6" placeholder="••••••••" class="login-input login-input--password" data-pw-rules="len6,digit">
+                            <button type="button" class="login-toggle-pass" data-toggle-password="recPassword" aria-label="Mostrar u ocultar contraseña">{% include '_pw_toggle_icons.html.twig' %}</button>
                         </div>
+                        <ul class="pw-rules" data-pw-rules-for="recPassword">
+                            <li class="pw-rule" data-rule="len6"><span class="pw-rule-dot"></span> Mínimo 6 caracteres</li>
+                            <li class="pw-rule" data-rule="digit"><span class="pw-rule-dot"></span> Al menos un número</li>
+                        </ul>
                     </div>
 
                     <div class="login-field">
                         <label for="recPasswordConfirm" class="login-label">Confirmar contraseña</label>
                         <div class="login-password-wrap">
-                            <input type="password" name="password_confirm" id="recPasswordConfirm" autocomplete="new-password" required minlength="6" placeholder="••••••••" class="login-input login-input--password">
-                            <button type="button" class="login-toggle-pass js-toggle-password" data-target="recPasswordConfirm" aria-label="Mostrar u ocultar contraseña">Ver</button>
+                            <input type="password" name="password_confirm" id="recPasswordConfirm" autocomplete="new-password" required minlength="6" placeholder="••••••••" class="login-input login-input--password" data-pw-match="recPassword">
+                            <button type="button" class="login-toggle-pass" data-toggle-password="recPasswordConfirm" aria-label="Mostrar u ocultar contraseña">{% include '_pw_toggle_icons.html.twig' %}</button>
                         </div>
+                        <ul class="pw-rules" data-pw-rules-for="recPasswordConfirm">
+                            <li class="pw-rule" data-rule="match"><span class="pw-rule-dot"></span> Coincide con la contraseña</li>
+                        </ul>
                     </div>
 
                     <input type="hidden" name="_token" value="{{ csrf_token('business_recovery') }}">

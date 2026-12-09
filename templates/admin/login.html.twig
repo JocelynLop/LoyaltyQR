@@ -11,7 +11,7 @@
 {% block title %}Panel admin — Loyalty QR{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/login.css') }}?v=20261206">
+    <link rel="stylesheet" href="{{ asset('css/login.css') }}?v=20261208">
 {% endblock %}
 
 {% block body %}
@@ -82,11 +82,11 @@
                         >
                         <button
                             type="button"
-                            class="login-toggle-pass js-toggle-password"
-                            data-target="adminPassword"
+                            class="login-toggle-pass"
+                            data-toggle-password="adminPassword"
                             aria-label="Mostrar u ocultar contraseña"
                         >
-                            Ver
+                            {% include '_pw_toggle_icons.html.twig' %}
                         </button>
                     </div>
                 </div>

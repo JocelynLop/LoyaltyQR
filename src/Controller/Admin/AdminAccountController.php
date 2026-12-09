@@ -49,8 +49,8 @@ class AdminAccountController extends AbstractController
                     $error = 'El correo no puede estar vacío.';
                 } elseif (!$passwordHasher->isPasswordValid($admin, $currentPassword)) {
                     $error = 'La contraseña actual no es correcta.';
-                } elseif ($newPassword !== '' && mb_strlen($newPassword) < self::MIN_PASSWORD_LENGTH) {
-                    $error = sprintf('La nueva contraseña debe tener al menos %d caracteres.', self::MIN_PASSWORD_LENGTH);
+                } elseif ($newPassword !== '' && (mb_strlen($newPassword) < self::MIN_PASSWORD_LENGTH || preg_match('/\d/', $newPassword) !== 1)) {
+                    $error = sprintf('La nueva contraseña debe tener al menos %d caracteres e incluir al menos un número.', self::MIN_PASSWORD_LENGTH);
                 } elseif ($newPassword !== $newPasswordConfirm) {
                     $error = 'Las contraseñas no coinciden.';
                 } else {
