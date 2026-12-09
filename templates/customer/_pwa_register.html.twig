@@ -1,13 +1,91 @@
 {#
-    Registro del service worker mínimo (`public/sw.js`) para las vistas de cliente.
-    Solo cachea el "app shell" estático (CSS/JS/iconos) y sirve `offline.html` en
-    navegación sin red; nunca cachea HTML dinámico (tarjeta, saldo de sellos), para no
-    arriesgar mostrar datos viejos de sellos/canjes.
+    Registro del service worker mínimo (`public/sw.js`) para las vistas de cliente, más el
+    banner flotante "Agregar a pantalla de inicio" (sustituto de un pase de Wallet):
+    - Android/Chrome/Edge: captura `beforeinstallprompt`, muestra un botón que dispara
+      `deferredPrompt.prompt()` — instalación real con un toque.
+    - iOS Safari: no existe instalación programática, así que se muestra un instructivo
+      ("Compartir → Agregar a pantalla de inicio") en vez de un botón.
+    - Si ya corre en modo standalone (instalada), no se muestra nada.
+    - El cierre ("×") se recuerda en localStorage para no insistir en cada visita.
 #}
+<div class="pwa-install-banner" id="pwaInstallBanner">
+    <div class="pwa-install-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v12"></path>
+            <path d="M7 10l5 5 5-5"></path>
+            <path d="M5 21h14"></path>
+        </svg>
+    </div>
+    <div class="pwa-install-copy">
+        <span class="pwa-install-title">Agrega tu tarjeta a tu pantalla de inicio</span>
+        <span class="pwa-install-sub" id="pwaInstallSub">Ábrela como una app, sin buscarla en el navegador.</span>
+    </div>
+    <button type="button" class="pwa-install-action" id="pwaInstallAction">Agregar</button>
+    <button type="button" class="pwa-install-dismiss" id="pwaInstallDismiss" aria-label="Cerrar">×</button>
+</div>
+
 <script>
-    if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-            navigator.serviceWorker.register('{{ asset('sw.js') }}').catch(() => {});
+    (function () {
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('{{ asset('sw.js') }}').catch(() => {});
+            });
+        }
+
+        const DISMISS_KEY = 'lq_pwa_install_dismissed';
+        const banner = document.getElementById('pwaInstallBanner');
+        if (!banner) {
+            return;
+        }
+
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches
+            || window.navigator.standalone === true;
+        const dismissed = localStorage.getItem(DISMISS_KEY) === '1';
+
+        if (isStandalone || dismissed) {
+            return;
+        }
+
+        const sub = document.getElementById('pwaInstallSub');
+        const actionBtn = document.getElementById('pwaInstallAction');
+        const dismissBtn = document.getElementById('pwaInstallDismiss');
+        const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent) && !window.MSStream;
+
+        function dismiss() {
+            localStorage.setItem(DISMISS_KEY, '1');
+            banner.classList.remove('is-visible');
+        }
+
+        dismissBtn.addEventListener('click', dismiss);
+
+        if (isIos) {
+            sub.textContent = 'Toca el ícono de Compartir y luego "Agregar a inicio".';
+            actionBtn.style.display = 'none';
+            banner.classList.add('is-visible');
+            return;
+        }
+
+        let deferredPrompt = null;
+
+        window.addEventListener('beforeinstallprompt', (event) => {
+            event.preventDefault();
+            deferredPrompt = event;
+            banner.classList.add('is-visible');
         });
-    }
+
+        actionBtn.addEventListener('click', async () => {
+            if (!deferredPrompt) {
+                return;
+            }
+            deferredPrompt.prompt();
+            await deferredPrompt.userChoice;
+            deferredPrompt = null;
+            banner.classList.remove('is-visible');
+        });
+
+        window.addEventListener('appinstalled', () => {
+            localStorage.setItem(DISMISS_KEY, '1');
+            banner.classList.remove('is-visible');
+        });
+    })();
 </script>
