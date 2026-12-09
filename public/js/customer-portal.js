@@ -1,7 +1,6 @@
 /**
  * Interactividad de las pantallas del portal de clientes:
  * - `/p/{token}` (`program_portal.html.twig`): cambio entre pestañas "Registrarme" y "Ya tengo tarjeta".
- * - `/mi-tarjeta` y `/negocio/{id}/cliente`: botón mostrar/ocultar contraseña.
  * - `/tarjeta/{cardToken}` (`card.html.twig`): copiar enlace directo de la tarjeta al portapapeles.
  */
 document.addEventListener('DOMContentLoaded', () => {
@@ -33,21 +32,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // 2. Alternancia mostrar/ocultar contraseña en formularios de acceso y registro de clientes.
-    document.querySelectorAll('.js-toggle-password').forEach((toggleBtn) => {
-        toggleBtn.addEventListener('click', () => {
-            const targetId = toggleBtn.dataset.target;
-            const input = targetId ? document.getElementById(targetId) : null;
-            if (!input) {
-                return;
-            }
-            const isHidden = input.type === 'password';
-            input.type = isHidden ? 'text' : 'password';
-            toggleBtn.textContent = isHidden ? 'Ocultar' : 'Ver';
-        });
-    });
-
-    // 3. Copiar el enlace directo de la tarjeta con respaldo `execCommand` para navegadores sin Clipboard API.
+    // 2. Copiar el enlace directo de la tarjeta con respaldo `execCommand` para navegadores sin Clipboard API.
     document.querySelectorAll('.js-copy-card-link').forEach((button) => {
         button.addEventListener('click', async () => {
             const url = button.dataset.url || window.location.href;
