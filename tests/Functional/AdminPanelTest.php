@@ -239,6 +239,42 @@ class AdminPanelTest extends WebTestCase
         $this->assertResponseRedirects('/login');
     }
 
+    /**
+     * El motivo de suspensión ya no es un `<input>` suelto junto al botón: vive en un
+     * modal (`[data-modal]`/`data-modal-open`, ver `app-base.js`) que se abre al hacer
+     * clic en "Suspender negocio". Confirma que el formulario sigue llegando al backend
+     * con el motivo, y que tras suspender se ofrece "Reactivar" en vez del modal.
+     */
+    public function testAdminSuspendsBusinessViaModalWithReason(): void
+    {
+        $this->createAdmin('admin-suspende@example.com', 'adminpass123');
+        $business = $this->createBusiness('a-suspender@example.com', 'password123');
+
+        $this->client->loginUser($this->em->getRepository(AdminUser::class)->findOneBy(['email' => 'admin-suspende@example.com']), 'admin');
+
+        $crawler = $this->client->request('GET', '/admin/negocios/' . $business->getId() . '/editar');
+        $this->assertResponseIsSuccessful();
+        $content = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('data-modal-open="suspendModal"', $content);
+        $this->assertStringContainsString('id="suspendModal"', $content);
+        $this->assertStringContainsString('Confirmar suspensión', $content);
+
+        $form = $crawler->filter('#suspendModal form')->form([
+            'reason' => 'Falta de pago',
+        ]);
+        $this->client->submit($form);
+        $this->assertResponseRedirects('/admin');
+
+        $reloaded = $this->em->getRepository(Business::class)->find($business->getId());
+        $this->assertTrue($reloaded->isSuspended());
+        $this->assertSame('Falta de pago', $reloaded->getDeactivationReason());
+
+        $this->client->request('GET', '/admin/negocios/' . $business->getId() . '/editar');
+        $afterContent = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('Reactivar negocio', $afterContent);
+        $this->assertStringNotContainsString('data-modal-open="suspendModal"', $afterContent);
+    }
+
     public function testAdminWithBlankPasswordIsRedirectedToSetPasswordOnLogin(): void
     {
         $this->createAdminWithBlankPassword('bootstrap@example.com');

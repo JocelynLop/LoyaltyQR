@@ -14,8 +14,8 @@
 {% block title %}Editar {{ editedBusiness.businessName }} — Panel admin{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
-    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261206">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261209">
 {% endblock %}
 
 {% block body %}
@@ -43,15 +43,14 @@
                     {% endif %}
                 </p>
             </div>
-            <form method="post" action="{{ path('app_admin_business_toggle_suspend', {id: editedBusiness.id}) }}" class="dash-inline-form">
-                <input type="hidden" name="_token" value="{{ csrf_token('admin_business_suspend_' ~ editedBusiness.id) }}">
-                {% if not editedBusiness.suspended %}
-                    <input type="text" name="reason" class="dash-input" placeholder="Motivo de la baja (opcional)" style="max-width:220px;">
-                {% endif %}
-                <button type="submit" class="dash-btn {{ editedBusiness.suspended ? 'dash-btn--success' : 'dash-btn--ghost' }}">
-                    {{ editedBusiness.suspended ? 'Reactivar negocio' : 'Suspender negocio' }}
-                </button>
-            </form>
+            {% if editedBusiness.suspended %}
+                <form method="post" action="{{ path('app_admin_business_toggle_suspend', {id: editedBusiness.id}) }}" class="dash-inline-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('admin_business_suspend_' ~ editedBusiness.id) }}">
+                    <button type="submit" class="dash-btn dash-btn--success">Reactivar negocio</button>
+                </form>
+            {% else %}
+                <button type="button" class="dash-btn dash-btn--ghost" data-modal-open="suspendModal">Suspender negocio</button>
+            {% endif %}
         </div>
 
         {% for label, messages in app.flashes %}
@@ -157,5 +156,27 @@
             </section>
         </section>
     </main>
+
+    {% if not editedBusiness.suspended %}
+        <div id="suspendModal" data-modal hidden>
+            <div class="lq-modal-backdrop" data-modal-close></div>
+            <form method="post" action="{{ path('app_admin_business_toggle_suspend', {id: editedBusiness.id}) }}" class="lq-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="suspendModalTitle">
+                <h2 id="suspendModalTitle" class="lq-modal-title lq-font-display">Suspender {{ editedBusiness.businessName }}</h2>
+                <p class="lq-modal-desc">El negocio no podrá iniciar sesión hasta que lo reactives. Puedes indicar un motivo (opcional).</p>
+
+                <div class="dash-field">
+                    <label for="suspendReason" class="dash-label">Motivo de la baja (opcional)</label>
+                    <textarea id="suspendReason" name="reason" rows="3" class="dash-input" placeholder="Sin motivo"></textarea>
+                </div>
+
+                <input type="hidden" name="_token" value="{{ csrf_token('admin_business_suspend_' ~ editedBusiness.id) }}">
+
+                <div class="lq-modal-actions">
+                    <button type="button" class="dash-btn dash-btn--ghost" data-modal-close>Cancelar</button>
+                    <button type="submit" class="dash-btn dash-btn--danger">Confirmar suspensión</button>
+                </div>
+            </form>
+        </div>
+    {% endif %}
 </div>
 {% endblock %}
