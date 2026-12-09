@@ -20,6 +20,8 @@
         <span class="legal-brand-name lq-font-display">Loyalty QR</span>
     </a>
 
+    {% include '_back_link.html.twig' with {href: path('app_home'), label: 'Volver al inicio'} %}
+
     <h1 class="lq-font-display">Aviso de Privacidad</h1>
     <p class="legal-updated">Última actualización: 7 de diciembre de 2026</p>
 
@@ -88,7 +90,6 @@
 
     <div class="legal-footer-nav">
         <a href="{{ path('app_legal_terms') }}">Términos de Servicio</a>
-        <a href="{{ path('app_home') }}">Volver al inicio</a>
     </div>
 </div>
 {% endblock %}

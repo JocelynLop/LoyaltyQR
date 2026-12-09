@@ -18,7 +18,7 @@
 
 {% block page_stylesheets %}
     {% include 'customer/_pwa_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261207">
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261211">
 {% endblock %}
 
 {% block body %}
@@ -35,7 +35,7 @@
 <div class="cust-page cust-page--card">
     <div class="cust-shell">
         <div class="cust-back-row">
-            <a href="{{ backUrl }}" class="cust-link cust-back-link">← Volver</a>
+            {% include '_back_link.html.twig' with {href: backUrl, label: 'Volver'} %}
         </div>
 
         {% for label, messages in app.flashes %}
@@ -96,7 +96,10 @@
             </section>
         {% endif %}
 
-        <article class="loyalty-hero loyalty-hero--{{ cardStyle }}">
+        <article
+            class="loyalty-hero loyalty-hero--{{ cardStyle }}"
+            {% if cardStyle == 'photo' and business.coverImagePath %}style="--lq-cover-image: url('{{ business.coverImagePath }}');"{% endif %}
+        >
             <div class="loyalty-hero-top">
                 <div class="loyalty-hero-brand">
                     {% if business.logoPath %}
@@ -118,6 +121,18 @@
                     </span>
                 {% endif %}
             </div>
+
+            {% if cardStyle == 'photo' %}
+                <div class="loyalty-hero-photoband">
+                    <div class="loyalty-hero-photoband-stamps">
+                        {% for i in 1..required %}
+                            <span class="loyalty-photo-stamp {{ i <= capped ? 'is-filled' : '' }}">
+                                {% if i <= capped %}{{ lq_stamp_icon_svg(stampIcon, 'stamp-check') }}{% endif %}
+                            </span>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
 
             <div class="loyalty-hero-program">
                 <h2 class="loyalty-hero-title lq-font-display">{{ program.title }}</h2>

@@ -17,6 +17,7 @@ use PHPUnit\Framework\TestCase;
  * - Normalización de teléfonos mexicanos/internacionales para enlaces `wa.me`.
  * - Interpolación de todas las variables de la plantilla de WhatsApp.
  * - Validación estricta de colores hexadecimales `#RRGGBB`.
+ * - Color de texto legible (`--lq-on-brand`) según qué tan claro/oscuro sea el primario/secundario.
  */
 class BrandThemeServiceTest extends TestCase
 {
@@ -86,5 +87,30 @@ class BrandThemeServiceTest extends TestCase
         $this->assertFalse($this->service->isValidHexColor('#123'));
         $this->assertFalse($this->service->isValidHexColor('red'));
         $this->assertFalse($this->service->isValidHexColor(null));
+    }
+
+    public function testResolveOnBrandTextColorUsesWhiteForDarkBrandColors(): void
+    {
+        $this->assertSame('#ffffff', $this->service->resolveOnBrandTextColor('#1e3a8a', '#3b82f6'));
+        $this->assertSame('#ffffff', $this->service->resolveOnBrandTextColor('#0f172a'));
+    }
+
+    public function testResolveOnBrandTextColorUsesDarkTextForLightBrandColors(): void
+    {
+        $this->assertSame('#0f172a', $this->service->resolveOnBrandTextColor('#ffffff', '#ffffff'));
+        $this->assertSame('#0f172a', $this->service->resolveOnBrandTextColor('#f5f5f5'));
+    }
+
+    public function testResolveOnBrandTextColorAveragesPrimaryAndSecondary(): void
+    {
+        // Primario oscuro + secundario blanco: el promedio debe decidir según el punto medio,
+        // no solo el primario, porque el degradado real mezcla ambos visualmente.
+        $this->assertSame('#0f172a', $this->service->resolveOnBrandTextColor('#1e3a8a', '#ffffff'));
+    }
+
+    public function testResolveOnBrandTextColorFallsBackForInvalidPrimary(): void
+    {
+        $this->assertSame('#ffffff', $this->service->resolveOnBrandTextColor(null));
+        $this->assertSame('#ffffff', $this->service->resolveOnBrandTextColor('not-a-color'));
     }
 }

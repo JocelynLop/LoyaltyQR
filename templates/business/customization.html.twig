@@ -2,18 +2,19 @@
 
 {#
     Personalización visual y de marca (`/dashboard/personalizacion` — `BusinessDashboardController::customization`).
-    Layout de 2 columnas:
-    - Izquierda: formulario multipart con 5 bloques (identidad/logo, colores y presets,
-      estilo de tarjeta, icono SVG + forma de sellos, y plantilla de WhatsApp).
-    - Derecha (`#cardPreviewStage`): vista previa fija en tiempo real sincronizada por `public/js/dashboard.js`.
+    Layout de 1 columna: arriba la vista previa (`#cardPreviewStage`), fija con `position: sticky`
+    mientras el formulario multipart hace scroll debajo con sus 5 bloques (identidad/logo, colores
+    y presets, estilo de tarjeta + franja de fotos, icono SVG + forma de sellos, y plantilla de WhatsApp).
+    Sin botón "Guardar": el formulario se autoguarda vía AJAX (`public/js/dashboard.js`) en cada
+    cambio, mostrando el estado en `#customSaveStatus`.
     Usa la función Twig `lq_stamp_icon_svg()` registrada en `BrandExtension`.
 #}
 
 {% block title %}Personalización — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261205">
-    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261205">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261211">
 {% endblock %}
 
 {% block body %}
@@ -41,6 +42,94 @@
         </div>
 
         <div class="custom-layout">
+            <aside class="custom-preview-col" aria-label="Vista previa en vivo">
+                <div class="custom-preview-sticky">
+                    <div class="custom-preview-head">
+                        <span class="custom-preview-eyebrow">Vista previa en tiempo real</span>
+                        <span class="custom-save-status" id="customSaveStatus"></span>
+                    </div>
+                    <div
+                        class="preview-stage"
+                        id="cardPreviewStage"
+                        style="--lq-brand-color: {{ currentPrimary }}; --lq-brand-secondary: {{ currentSecondary }}; --lq-on-brand: {{ lq_on_brand_color(currentPrimary, currentSecondary) }};"
+                    >
+                        <article
+                            class="loyalty-hero loyalty-hero--{{ currentCardStyle }}"
+                            id="previewHero"
+                            style="--lq-cover-image: {{ business.coverImagePath ? 'url(\'' ~ business.coverImagePath ~ '\')' : 'none' }};"
+                        >
+                            <div class="loyalty-hero-top">
+                                <div class="loyalty-hero-brand">
+                                    <img
+                                        src="{{ business.logoPath ?: '' }}"
+                                        alt=""
+                                        class="loyalty-hero-logo {{ business.logoPath ? '' : 'is-hidden' }}"
+                                        id="previewLogoImg"
+                                    >
+                                    <span
+                                        class="loyalty-hero-avatar lq-font-display {{ business.logoPath ? 'is-hidden' : '' }}"
+                                        id="previewAvatar"
+                                    >
+                                        {{ business.businessName|slice(0, 2)|upper }}
+                                    </span>
+                                    <div>
+                                        <span class="loyalty-hero-eyebrow" id="previewSubtitle">{{ business.cardSubtitle ?: 'Tarjeta digital' }}</span>
+                                        <h3 class="loyalty-hero-biz lq-font-display" id="previewBizName">{{ business.businessName }}</h3>
+                                    </div>
+                                </div>
+                                <span class="loyalty-redeem-badge">2 canjes</span>
+                            </div>
+
+                            <div class="loyalty-hero-photoband" id="previewPhotoband">
+                                <div class="loyalty-hero-photoband-stamps" id="previewPhotoStamps">
+                                    {% for i in 1..10 %}
+                                        {% set filled = i <= 6 %}
+                                        <span class="loyalty-photo-stamp {{ filled ? 'is-filled' : '' }}">
+                                            {% if filled %}{{ lq_stamp_icon_svg(currentStampIcon, 'stamp-check') }}{% endif %}
+                                        </span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div class="loyalty-hero-program">
+                                <h4 class="loyalty-hero-title lq-font-display">Cliente Frecuente</h4>
+                                <p class="loyalty-hero-reward">Premio: Producto gratis a elegir</p>
+                            </div>
+
+                            <div class="loyalty-hero-holder">
+                                <div>
+                                    <span class="loyalty-holder-label">Titular</span>
+                                    <strong class="loyalty-holder-name">María López</strong>
+                                </div>
+                                <div class="loyalty-holder-right">
+                                    <span class="loyalty-holder-label">Sellos</span>
+                                    <strong class="loyalty-holder-count lq-font-display">6 / 10</strong>
+                                </div>
+                            </div>
+                        </article>
+
+                        {#
+                            Franja compacta de sellos: solo se ve para estilos que NO sean "photo"
+                            (ese ya muestra sus propios sellos superpuestos en la franja de fotos);
+                            ver `#previewHero.loyalty-hero--photo ~ #previewStampsStrip` en
+                            `dashboard.css`. Es lo único que faltaba para previsualizar en vivo el
+                            icono/forma del sello en los demás 5 estilos de tarjeta.
+                        #}
+                        <div class="preview-stamps-strip" id="previewStampsStrip">
+                            <span class="preview-stamps-label">Vista previa de sellos</span>
+                            <div class="preview-stamps-row" id="previewStampsRow">
+                                {% for i in 1..6 %}
+                                    {% set filled = i <= 4 %}
+                                    <span class="stamp-slot stamp-slot--mini stamp-slot--{{ currentStampShape }} {{ filled ? 'is-filled' : '' }}">
+                                        {% if filled %}{{ lq_stamp_icon_svg(currentStampIcon, 'stamp-check') }}{% endif %}
+                                    </span>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
             <form method="post" enctype="multipart/form-data" class="custom-form-col" id="customForm">
                 <input type="hidden" name="_token" value="{{ csrf_token('business_customization') }}">
 
@@ -142,6 +231,18 @@
                             </label>
                         {% endfor %}
                     </div>
+
+                    <div class="dash-field" style="margin-top: 14px;" id="coverImageField">
+                        <label for="coverImageFile" class="dash-label">Foto de portada para "Franja de Fotos" (JPG o WEBP, máx. 3 MB)</label>
+                        <input type="file" id="coverImageFile" name="coverImageFile" accept="image/png,image/jpeg,image/webp" class="dash-input dash-input--file js-prev-cover-input">
+                        <p class="dash-panel-sub">Se usa como fondo horizontal detrás de los sellos cuando eliges el estilo "Franja de Fotos".</p>
+                        {% if business.coverImagePath %}
+                            <label class="dash-check-inline">
+                                <input type="checkbox" name="remove_cover_image" value="1" id="removeCoverCheck">
+                                <span>Quitar foto de portada actual</span>
+                            </label>
+                        {% endif %}
+                    </div>
                 </section>
 
                 <section class="dash-panel">
@@ -213,88 +314,7 @@
                     </div>
                 </section>
 
-                <div class="custom-save-bar">
-                    <button type="submit" class="dash-btn dash-btn--primary dash-btn--lg">
-                        Guardar personalización
-                    </button>
-                </div>
             </form>
-
-            <aside class="custom-preview-col" aria-label="Vista previa en vivo">
-                <div class="custom-preview-sticky">
-                    <span class="custom-preview-eyebrow">Vista previa en tiempo real</span>
-                    <div
-                        class="preview-stage"
-                        id="cardPreviewStage"
-                        style="--lq-brand-color: {{ currentPrimary }}; --lq-brand-secondary: {{ currentSecondary }};"
-                    >
-                        <article class="loyalty-hero loyalty-hero--{{ currentCardStyle }}" id="previewHero">
-                            <div class="loyalty-hero-top">
-                                <div class="loyalty-hero-brand">
-                                    <img
-                                        src="{{ business.logoPath ?: '' }}"
-                                        alt=""
-                                        class="loyalty-hero-logo {{ business.logoPath ? '' : 'is-hidden' }}"
-                                        id="previewLogoImg"
-                                    >
-                                    <span
-                                        class="loyalty-hero-avatar lq-font-display {{ business.logoPath ? 'is-hidden' : '' }}"
-                                        id="previewAvatar"
-                                    >
-                                        {{ business.businessName|slice(0, 2)|upper }}
-                                    </span>
-                                    <div>
-                                        <span class="loyalty-hero-eyebrow" id="previewSubtitle">{{ business.cardSubtitle ?: 'Tarjeta digital' }}</span>
-                                        <h3 class="loyalty-hero-biz lq-font-display" id="previewBizName">{{ business.businessName }}</h3>
-                                    </div>
-                                </div>
-                                <span class="loyalty-redeem-badge">2 canjes</span>
-                            </div>
-
-                            <div class="loyalty-hero-program">
-                                <h4 class="loyalty-hero-title lq-font-display">Cliente Frecuente</h4>
-                                <p class="loyalty-hero-reward">Premio: Producto gratis a elegir</p>
-                            </div>
-
-                            <div class="loyalty-hero-holder">
-                                <div>
-                                    <span class="loyalty-holder-label">Titular</span>
-                                    <strong class="loyalty-holder-name">María López</strong>
-                                </div>
-                                <div class="loyalty-holder-right">
-                                    <span class="loyalty-holder-label">Sellos</span>
-                                    <strong class="loyalty-holder-count lq-font-display">6 / 10</strong>
-                                </div>
-                            </div>
-                        </article>
-
-                        <section class="cust-card" style="margin-top: 14px;">
-                            <div class="stamps-header">
-                                <div>
-                                    <h4 class="stamps-title lq-font-display">Tu progreso de sellos</h4>
-                                    <p class="stamps-subtitle">Te faltan <strong>4</strong> sellos para tu premio.</p>
-                                </div>
-                                <span class="stamps-status">Activa</span>
-                            </div>
-                            <div class="cust-progress-track cust-progress-track--lg">
-                                <div class="cust-progress-fill" style="width: 60%;"></div>
-                            </div>
-                            <div class="stamps-grid stamps-grid--shape-{{ currentStampShape }}" id="previewStampsGrid">
-                                {% for i in 1..10 %}
-                                    {% set filled = i <= 6 %}
-                                    <div class="stamp-slot stamp-slot--{{ currentStampShape }} {{ filled ? 'is-filled' : '' }}">
-                                        {% if filled %}
-                                            {{ lq_stamp_icon_svg(currentStampIcon, 'stamp-check') }}
-                                        {% else %}
-                                            <span>{{ i }}</span>
-                                        {% endif %}
-                                    </div>
-                                {% endfor %}
-                            </div>
-                        </section>
-                    </div>
-                </div>
-            </aside>
         </div>
     </main>
 </div>

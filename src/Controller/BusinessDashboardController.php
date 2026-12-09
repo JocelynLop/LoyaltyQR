@@ -231,10 +231,17 @@ class BusinessDashboardController extends AbstractController
      *
      * Permite configurar:
      * - Datos del comercio: nombre, subtítulo de tarjeta, descripción y contacto.
-     * - Logotipo: subida segura validando MIME (`png`, `jpg`, `webp`) y tamaño máximo (2 MB),
-     *   renombrado aleatorio (`biz-{id}-{hex}.{ext}`) y borrado del logo anterior al reemplazar o quitar.
+     * - Logotipo y franja de fotos (estilo `photo`): subida segura validando MIME
+     *   (`png`, `jpg`, `webp`) y tamaño máximo, renombrado aleatorio
+     *   (`biz-{id}-{hex}.{ext}`) y borrado del archivo anterior al reemplazar o quitar.
      * - Diseño: color principal/secundario (hex válidos), estilo de tarjeta, icono y forma de sellos.
      * - WhatsApp: código de país (lada) y plantilla por defecto para reactivación.
+     *
+     * Autoguardado: no hay botón "Guardar" (ver `customization.html.twig`); el formulario
+     * se envía solo vía `fetch()` (`dashboard.js`) cada vez que el negocio edita un campo,
+     * identificado por el header `X-Requested-With: XMLHttpRequest`. Para esas peticiones
+     * se responde JSON (`ok`/`error`) en vez de flash + redirect, para no interrumpir con
+     * una recarga de página mientras el negocio sigue ajustando su diseño.
      */
     #[Route('/dashboard/personalizacion', name: 'app_business_customization', methods: ['GET', 'POST'])]
     public function customization(
@@ -244,12 +251,20 @@ class BusinessDashboardController extends AbstractController
     ): Response {
         /** @var Business $business */
         $business = $this->getUser();
+        $isAjax = $request->isXmlHttpRequest();
 
         if ($request->isMethod('POST')) {
-            if (!$this->isCsrfTokenValid('business_customization', (string) $request->request->get('_token'))) {
-                $this->addFlash('error', 'Token de seguridad inválido. Intenta nuevamente.');
+            $fail = function (string $message) use ($isAjax): Response {
+                if ($isAjax) {
+                    return $this->json(['ok' => false, 'error' => $message], 422);
+                }
+                $this->addFlash('error', $message);
 
                 return $this->redirectToRoute('app_business_customization');
+            };
+
+            if (!$this->isCsrfTokenValid('business_customization', (string) $request->request->get('_token'))) {
+                return $fail('Token de seguridad inválido. Intenta nuevamente.');
             }
 
             $businessName = trim((string) $request->request->get('businessName'));
@@ -308,9 +323,7 @@ class BusinessDashboardController extends AbstractController
             $logoFile = $request->files->get('logoFile');
             if ($logoFile instanceof UploadedFile) {
                 if (!$logoFile->isValid()) {
-                    $this->addFlash('error', 'Error al subir el archivo del logotipo. Verifica que no supere el tamaño permitido.');
-
-                    return $this->redirectToRoute('app_business_customization');
+                    return $fail('Error al subir el archivo del logotipo. Verifica que no supere el tamaño permitido.');
                 }
 
                 $allowedMimes = [
@@ -320,14 +333,10 @@ class BusinessDashboardController extends AbstractController
                 ];
                 $mime = $logoFile->getMimeType();
                 if (!isset($allowedMimes[$mime])) {
-                    $this->addFlash('error', 'El logotipo debe ser una imagen PNG, JPG o WEBP.');
-
-                    return $this->redirectToRoute('app_business_customization');
+                    return $fail('El logotipo debe ser una imagen PNG, JPG o WEBP.');
                 }
                 if ($logoFile->getSize() > 2 * 1024 * 1024) {
-                    $this->addFlash('error', 'El logotipo no debe pesar más de 2 MB.');
-
-                    return $this->redirectToRoute('app_business_customization');
+                    return $fail('El logotipo no debe pesar más de 2 MB.');
                 }
 
                 $uploadDir = $this->getParameter('kernel.project_dir') . '/public/uploads/logos';
@@ -341,13 +350,60 @@ class BusinessDashboardController extends AbstractController
                     $this->deleteLocalLogoIfExists($business->getLogoPath());
                     $business->setLogoPath('/uploads/logos/' . $newFilename);
                 } catch (FileException) {
-                    $this->addFlash('error', 'No pudimos guardar el archivo del logotipo.');
+                    return $fail('No pudimos guardar el archivo del logotipo.');
+                }
+            }
 
-                    return $this->redirectToRoute('app_business_customization');
+            if ($request->request->getBoolean('remove_cover_image')) {
+                $this->deleteLocalCoverImageIfExists($business->getCoverImagePath());
+                $business->setCoverImagePath(null);
+            }
+
+            /** @var UploadedFile|null $coverImageFile */
+            $coverImageFile = $request->files->get('coverImageFile');
+            if ($coverImageFile instanceof UploadedFile) {
+                if (!$coverImageFile->isValid()) {
+                    return $fail('Error al subir la imagen de la franja. Verifica que no supere el tamaño permitido.');
+                }
+
+                $allowedMimes = [
+                    'image/png' => 'png',
+                    'image/jpeg' => 'jpg',
+                    'image/webp' => 'webp',
+                ];
+                $mime = $coverImageFile->getMimeType();
+                if (!isset($allowedMimes[$mime])) {
+                    return $fail('La imagen de la franja debe ser PNG, JPG o WEBP.');
+                }
+                if ($coverImageFile->getSize() > 3 * 1024 * 1024) {
+                    return $fail('La imagen de la franja no debe pesar más de 3 MB.');
+                }
+
+                $uploadDir = $this->getParameter('kernel.project_dir') . '/public/uploads/covers';
+                if (!is_dir($uploadDir)) {
+                    mkdir($uploadDir, 0775, true);
+                }
+
+                $newFilename = sprintf('biz-%d-%s.%s', $business->getId(), bin2hex(random_bytes(8)), $allowedMimes[$mime]);
+                try {
+                    $coverImageFile->move($uploadDir, $newFilename);
+                    $this->deleteLocalCoverImageIfExists($business->getCoverImagePath());
+                    $business->setCoverImagePath('/uploads/covers/' . $newFilename);
+                } catch (FileException) {
+                    return $fail('No pudimos guardar la imagen de la franja.');
                 }
             }
 
             $em->flush();
+
+            if ($isAjax) {
+                return $this->json([
+                    'ok' => true,
+                    'logoPath' => $business->getLogoPath(),
+                    'coverImagePath' => $business->getCoverImagePath(),
+                ]);
+            }
+
             $this->addFlash('success', 'Personalización guardada. Tus tarjetas y portal ya reflejan el nuevo diseño.');
 
             return $this->redirectToRoute('app_business_customization');
@@ -991,6 +1047,19 @@ class BusinessDashboardController extends AbstractController
 
         $filename = basename($logoPath);
         $fullPath = $this->getParameter('kernel.project_dir') . '/public/uploads/logos/' . $filename;
+        if (is_file($fullPath)) {
+            @unlink($fullPath);
+        }
+    }
+
+    private function deleteLocalCoverImageIfExists(?string $coverImagePath): void
+    {
+        if ($coverImagePath === null || !str_starts_with($coverImagePath, '/uploads/covers/')) {
+            return;
+        }
+
+        $filename = basename($coverImagePath);
+        $fullPath = $this->getParameter('kernel.project_dir') . '/public/uploads/covers/' . $filename;
         if (is_file($fullPath)) {
             @unlink($fullPath);
         }

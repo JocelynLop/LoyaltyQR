@@ -7,6 +7,7 @@
  * 3. Inserción de variables dinámicas (`{cliente}`, `{sellos}`, etc.) en plantillas de WhatsApp.
  * 4. Registro en segundo plano (`fetch` con `keepalive`) de envíos de WhatsApp a inactivos.
  * 5. Vista previa interactiva en tiempo real de la tarjeta en Personalización.
+ * 5b. Autoguardado (AJAX, sin botón) del formulario de Personalización.
  * 6. Escáner de códigos QR con la cámara del dispositivo usando `BarcodeDetector`.
  * 7. Actualización en vivo (polling cada 3.5 s con firma SHA-1) de KPIs y tabla de clientes.
  * 8. Búsqueda y paginación (lado cliente) de la tabla de tarjetas, re-aplicada tras cada refresco en vivo.
@@ -81,6 +82,8 @@ document.addEventListener('DOMContentLoaded', () => {
             textarea.focus();
             const pos = start + token.length;
             textarea.setSelectionRange(pos, pos);
+            // Cambio programático: no dispara 'input' solo, pero el autoguardado (bloque 5b) lo necesita.
+            textarea.dispatchEvent(new Event('input', { bubbles: true }));
         });
     });
 
@@ -129,15 +132,38 @@ document.addEventListener('DOMContentLoaded', () => {
         const subtitleInput = document.querySelector('.js-prev-subtitle');
         const logoInput = document.querySelector('.js-prev-logo-input');
         const removeLogoCheckbox = document.querySelector('input[name="remove_logo"]');
+        const coverInput = document.querySelector('.js-prev-cover-input');
+        const removeCoverCheckbox = document.getElementById('removeCoverCheck');
 
         const previewHero = document.getElementById('previewHero');
         const previewBizName = document.getElementById('previewBizName');
         const previewSubtitle = document.getElementById('previewSubtitle');
         const previewAvatar = document.getElementById('previewAvatar');
         const previewLogoImg = document.getElementById('previewLogoImg');
-        const previewStampsGrid = document.getElementById('previewStampsGrid');
+        const previewPhotoStamps = document.getElementById('previewPhotoStamps');
+        const previewStampsRow = document.getElementById('previewStampsRow');
 
         const isHex = (val) => /^#[0-9a-fA-F]{6}$/.test(val);
+
+        // Misma fórmula YIQ que `BrandThemeService::resolveOnBrandTextColor()` (PHP), para que
+        // la vista previa decida blanco/casi-negro exactamente igual que el servidor.
+        const colorYiq = (hex) => {
+            const h = hex.replace('#', '');
+            const r = parseInt(h.substring(0, 2), 16);
+            const g = parseInt(h.substring(2, 4), 16);
+            const b = parseInt(h.substring(4, 6), 16);
+
+            return (r * 299 + g * 587 + b * 114) / 1000;
+        };
+
+        const resolveOnBrand = (primary, secondary) => {
+            let yiq = colorYiq(primary);
+            if (isHex(secondary)) {
+                yiq = (yiq + colorYiq(secondary)) / 2;
+            }
+
+            return yiq >= 128 ? '#0f172a' : '#ffffff';
+        };
 
         const applyColors = (primary, secondary) => {
             if (isHex(primary)) {
@@ -147,6 +173,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (isHex(secondary)) {
                 previewStage.style.setProperty('--lq-brand-secondary', secondary);
                 document.body.style.setProperty('--lq-brand-secondary', secondary);
+            }
+            if (isHex(primary)) {
+                const onBrand = resolveOnBrand(primary, secondary);
+                previewStage.style.setProperty('--lq-on-brand', onBrand);
+                document.body.style.setProperty('--lq-on-brand', onBrand);
             }
         };
 
@@ -189,6 +220,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     secondaryHex.value = s;
                 }
                 applyColors(p, s);
+                // Cambio programático: dispara 'input' para que el autoguardado (bloque 5b) lo detecte.
+                primaryHex?.dispatchEvent(new Event('input', { bubbles: true }));
+                secondaryHex?.dispatchEvent(new Event('input', { bubbles: true }));
             });
         });
 
@@ -215,13 +249,19 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
 
+        // El icono de sello se refleja en dos lugares posibles: la franja de fotos (estilo
+        // "photo") y la franja mini de sellos (los otros 5 estilos) — CSS decide cuál de las
+        // dos está visible según `previewHero`, así que aquí simplemente actualizamos ambas.
         document.querySelectorAll('.js-prev-stamp-icon').forEach((radio) => {
             radio.addEventListener('change', () => {
-                if (!previewStampsGrid || !radio.checked) {
+                if (!radio.checked) {
                     return;
                 }
                 const svg = radio.dataset.svg || '';
-                previewStampsGrid.querySelectorAll('.stamp-slot.is-filled').forEach((slot) => {
+                previewPhotoStamps?.querySelectorAll('.loyalty-photo-stamp.is-filled').forEach((slot) => {
+                    slot.innerHTML = svg;
+                });
+                previewStampsRow?.querySelectorAll('.stamp-slot.is-filled').forEach((slot) => {
                     slot.innerHTML = svg;
                 });
             });
@@ -229,11 +269,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         document.querySelectorAll('.js-prev-stamp-shape').forEach((radio) => {
             radio.addEventListener('change', () => {
-                if (!previewStampsGrid || !radio.checked) {
+                if (!previewStampsRow || !radio.checked) {
                     return;
                 }
                 const shape = radio.value;
-                previewStampsGrid.querySelectorAll('.stamp-slot').forEach((slot) => {
+                previewStampsRow.querySelectorAll('.stamp-slot').forEach((slot) => {
                     slot.classList.remove('stamp-slot--circle', 'stamp-slot--rounded', 'stamp-slot--square', 'stamp-slot--pill');
                     slot.classList.add(`stamp-slot--${shape}`);
                 });
@@ -270,6 +310,109 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
         }
+
+        // Foto de portada del estilo "Franja de Fotos": actualiza la variable CSS que lee
+        // `.loyalty-hero-photoband` (ver `public/css/customer-portal.css`) al elegir un archivo.
+        // Además, selecciona automáticamente el estilo "photo": si no, el negocio sube la foto
+        // y no ve ningún cambio porque la franja sigue oculta bajo el estilo anterior.
+        if (coverInput && previewHero) {
+            coverInput.addEventListener('change', () => {
+                const file = coverInput.files && coverInput.files[0];
+                if (!file) {
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const dataUrl = String(e.target?.result || '');
+                    previewHero.style.setProperty('--lq-cover-image', `url('${dataUrl}')`);
+                    if (removeCoverCheckbox) {
+                        removeCoverCheckbox.checked = false;
+                    }
+                    const photoStyleRadio = document.querySelector('.js-prev-card-style[value="photo"]');
+                    if (photoStyleRadio && !photoStyleRadio.checked) {
+                        photoStyleRadio.checked = true;
+                        photoStyleRadio.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        if (removeCoverCheckbox && previewHero) {
+            removeCoverCheckbox.addEventListener('change', () => {
+                if (removeCoverCheckbox.checked) {
+                    previewHero.style.setProperty('--lq-cover-image', 'none');
+                }
+            });
+        }
+    }
+
+    // 5b. Autoguardado del formulario de Personalización (`/dashboard/personalizacion`): cada
+    // cambio dispara un envío AJAX con debounce de 700 ms; archivos, radios y checkboxes se
+    // envían de inmediato. Reemplaza el botón "Guardar" para evitar que el negocio pierda de vista
+    // su tarjeta mientras ajusta la configuración (ver `BusinessDashboardController::customization`).
+    const customForm = document.getElementById('customForm');
+    if (customForm) {
+        const saveStatusEl = document.getElementById('customSaveStatus');
+        let saveTimer = null;
+        let saveAbortController = null;
+
+        const setSaveStatus = (text, state) => {
+            if (!saveStatusEl) {
+                return;
+            }
+            saveStatusEl.textContent = text;
+            saveStatusEl.className = `custom-save-status${state ? ` custom-save-status--${state}` : ''}`;
+        };
+
+        const submitForSave = () => {
+            if (saveAbortController) {
+                saveAbortController.abort();
+            }
+            const controller = new AbortController();
+            saveAbortController = controller;
+            setSaveStatus('Guardando…', 'saving');
+
+            fetch(customForm.action || window.location.href, {
+                method: 'POST',
+                body: new FormData(customForm),
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                signal: controller.signal,
+            })
+                .then((res) => res.json().catch(() => null).then((data) => ({ ok: res.ok, data })))
+                .then(({ ok, data }) => {
+                    if (ok && data && data.ok) {
+                        setSaveStatus('Guardado ✓', 'saved');
+                    } else {
+                        setSaveStatus((data && data.error) || 'No se pudo guardar', 'error');
+                    }
+                })
+                .catch((err) => {
+                    if (err && err.name === 'AbortError') {
+                        return;
+                    }
+                    setSaveStatus('No se pudo guardar', 'error');
+                });
+        };
+
+        const scheduleSave = (immediate) => {
+            if (saveTimer) {
+                clearTimeout(saveTimer);
+            }
+            setSaveStatus('Editando…', 'pending');
+            saveTimer = setTimeout(submitForSave, immediate ? 0 : 700);
+        };
+
+        customForm.addEventListener('input', () => scheduleSave(false));
+        customForm.addEventListener('change', (e) => {
+            const target = e.target;
+            const immediate = Boolean(target && (target.type === 'file' || target.type === 'checkbox' || target.type === 'radio'));
+            scheduleSave(immediate);
+        });
+        customForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            scheduleSave(true);
+        });
     }
 
     // 6. Escáner QR con cámara integrada en `/dashboard/escanear` usando la API nativa `BarcodeDetector`.

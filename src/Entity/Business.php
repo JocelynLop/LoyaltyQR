@@ -92,6 +92,15 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     private ?string $logoPath = null;
 
     /**
+     * Imagen horizontal de la franja de fotos del estilo de tarjeta `photo` (ver
+     * `BrandThemeService::CARD_STYLES`): una foto de producto con los sellos
+     * superpuestos encima, en vez de en una cuadrícula aparte. Solo se usa con ese
+     * estilo; con cualquier otro queda ignorada aunque el negocio ya la haya subido.
+     */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $coverImagePath = null;
+
+    /**
      * Color principal de marca en formato hexadecimal (`#rrggbb`). Nullable porque el
      * admin no lo fija al crear un negocio (es configuración del negocio mismo, ver
      * Personalización); sin valor, `base.html.twig` cae a un color por defecto.
@@ -397,6 +406,18 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     public function setLogoPath(?string $logoPath): static
     {
         $this->logoPath = $logoPath;
+
+        return $this;
+    }
+
+    public function getCoverImagePath(): ?string
+    {
+        return $this->coverImagePath;
+    }
+
+    public function setCoverImagePath(?string $coverImagePath): static
+    {
+        $this->coverImagePath = $coverImagePath;
 
         return $this;
     }

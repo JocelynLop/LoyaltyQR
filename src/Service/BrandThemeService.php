@@ -48,6 +48,10 @@ class BrandThemeService
             'label' => 'Duotono Vibrante',
             'description' => 'Transición diagonal intensa con alto contraste visual.',
         ],
+        'photo' => [
+            'label' => 'Franja de Fotos',
+            'description' => 'Tu foto de producto de fondo, con los sellos superpuestos encima.',
+        ],
     ];
 
     /** @var array<string, array{label: string, svgInner: string}> */
@@ -230,5 +234,36 @@ class BrandThemeService
     public function isValidHexColor(?string $color): bool
     {
         return is_string($color) && preg_match('/^#[0-9a-fA-F]{6}$/', $color) === 1;
+    }
+
+    /**
+     * Resuelve qué color de texto usar sobre el degradado de marca (`--lq-brand-color` /
+     * `--lq-brand-secondary`) para que siempre sea legible: blanco sobre fondos oscuros,
+     * casi-negro sobre fondos claros (ej. si el negocio elige un primario/secundario blanco
+     * o muy claro). Se usa tanto en la tarjeta real del cliente como en la vista previa.
+     *
+     * Fórmula YIQ (luminancia perceptual aproximada, 0-255): promedia primario y secundario
+     * cuando ambos son válidos, igual que el degradado CSS los combina.
+     */
+    public function resolveOnBrandTextColor(?string $primaryHex, ?string $secondaryHex = null): string
+    {
+        $primary = $this->isValidHexColor($primaryHex) ? $primaryHex : '#1e3a8a';
+        $yiq = $this->colorYiq($primary);
+
+        if ($this->isValidHexColor($secondaryHex)) {
+            $yiq = ($yiq + $this->colorYiq($secondaryHex)) / 2;
+        }
+
+        return $yiq >= 128 ? '#0f172a' : '#ffffff';
+    }
+
+    private function colorYiq(string $hex): float
+    {
+        $hex = ltrim($hex, '#');
+        $r = (int) hexdec(substr($hex, 0, 2));
+        $g = (int) hexdec(substr($hex, 2, 2));
+        $b = (int) hexdec(substr($hex, 4, 2));
+
+        return ($r * 299 + $g * 587 + $b * 114) / 1000;
     }
 }

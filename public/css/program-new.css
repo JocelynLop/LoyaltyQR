@@ -1,7 +1,8 @@
 /*
  * Estilos del formulario de nuevo programa (`/program/new` — `templates/program/new.html.twig`).
  * Destaca la tarjeta centrada, tarjetas radio seleccionables para la regla diaria
- * (sellos ilimitados vs 1 sello/día) y botón principal teñido con `--lq-brand-color`.
+ * (sellos ilimitados vs 1 sello/día) y botón principal teñido con `--lq-ui-accent`
+ * (acento fijo del panel, no el color de marca de la tarjeta del cliente).
  */
 .prog-page {
     min-height: 100vh;
@@ -10,7 +11,7 @@
     justify-content: center;
     padding: 24px 16px;
     background:
-        radial-gradient(circle at top right, color-mix(in srgb, var(--lq-brand-color) 8%, transparent), transparent 45%),
+        radial-gradient(circle at top right, color-mix(in srgb, var(--lq-ui-accent) 8%, transparent), transparent 45%),
         var(--lq-bg-page);
 }
 
@@ -37,19 +38,6 @@
 
 .prog-header {
     margin-bottom: 22px;
-}
-
-.prog-back {
-    display: inline-block;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--lq-text-muted);
-    text-decoration: none;
-    margin-bottom: 10px;
-}
-
-.prog-back:hover {
-    color: var(--lq-text-primary);
 }
 
 .prog-title {
@@ -128,7 +116,7 @@
 }
 
 .prog-btn--save {
-    background: var(--lq-brand-color);
+    background: var(--lq-ui-accent);
     color: var(--lq-text-inverse);
 }
 
@@ -171,7 +159,7 @@
 }
 
 .prog-rule-input:checked + .prog-rule-box {
-    border-color: var(--lq-brand-color);
+    border-color: var(--lq-ui-accent);
     background: var(--lq-bg-surface);
 }
 
@@ -247,8 +235,8 @@
         width: 22px;
         height: 22px;
         border-radius: 50%;
-        background: color-mix(in srgb, var(--lq-brand-color) 12%, white);
-        color: var(--lq-brand-color);
+        background: color-mix(in srgb, var(--lq-ui-accent) 12%, white);
+        color: var(--lq-ui-accent);
         font-size: 11px;
         font-weight: 700;
         display: inline-flex;

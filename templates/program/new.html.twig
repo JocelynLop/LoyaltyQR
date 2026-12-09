@@ -9,7 +9,7 @@
 {% block title %}Nuevo Programa — Loyalty QR{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/program-new.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/program-new.css') }}?v=20261211">
 {% endblock %}
 
 {% block body %}
@@ -35,7 +35,7 @@
 
     <div class="prog-card">
         <div class="prog-header">
-            <a href="{{ path('app_business_dashboard') }}" class="prog-back">← Volver al panel</a>
+            {% include '_back_link.html.twig' with {href: path('app_business_dashboard'), label: 'Volver al panel'} %}
             <h1 class="prog-title lq-font-display">Nuevo Programa de Recompensa</h1>
             <p class="prog-subtitle">Configura el nombre, premio, cantidad de sellos y límite diario por visita.</p>
         </div>

@@ -10,14 +10,14 @@
 
 {% block page_stylesheets %}
     {% include 'customer/_pwa_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261207">
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261211">
 {% endblock %}
 
 {% block body %}
 <div class="cust-page cust-page--card">
     <div class="cust-shell">
         <div class="cust-back-row">
-            <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" class="cust-link cust-back-link">← Volver a mi tarjeta</a>
+            {% include '_back_link.html.twig' with {href: path('app_customer_card', {cardToken: card.cardToken}), label: 'Volver a mi tarjeta'} %}
         </div>
 
         <section class="cust-card">

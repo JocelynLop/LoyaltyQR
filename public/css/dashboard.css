@@ -55,7 +55,7 @@
     width: 38px;
     height: 38px;
     border-radius: 11px;
-    background: var(--lq-brand-color);
+    background: var(--lq-ui-accent);
     color: var(--lq-text-inverse);
     font-size: 13px;
     font-weight: 700;
@@ -121,7 +121,7 @@
 }
 
 .dash-btn--primary {
-    background: var(--lq-brand-color);
+    background: var(--lq-ui-accent);
     color: var(--lq-text-inverse);
 }
 
@@ -195,7 +195,7 @@
     width: 40px;
     height: 40px;
     border-radius: 12px;
-    background: var(--lq-brand-color);
+    background: var(--lq-ui-accent);
     border: 1px solid var(--lq-border-color);
 }
 
@@ -484,7 +484,7 @@
 }
 
 .dash-mini-btn--primary {
-    background: var(--lq-brand-color);
+    background: var(--lq-ui-accent);
     color: var(--lq-text-inverse);
 }
 
@@ -552,11 +552,6 @@
         grid-template-columns: repeat(4, 1fr);
     }
 
-    .custom-layout {
-        grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.9fr);
-        align-items: start;
-    }
-
     .scan-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         align-items: start;
@@ -610,8 +605,8 @@
 }
 
 .dash-nav-link.is-active {
-    color: var(--lq-brand-color);
-    border-bottom-color: var(--lq-brand-color);
+    color: var(--lq-ui-accent);
+    border-bottom-color: var(--lq-ui-accent);
 }
 
 .dash-stat-card--link {
@@ -621,14 +616,14 @@
 }
 
 .dash-stat-card--link:hover {
-    border-color: var(--lq-brand-color);
+    border-color: var(--lq-ui-accent);
     transform: translateY(-1px);
 }
 
 .dash-stat-hint {
     font-size: 12px;
     font-weight: 600;
-    color: var(--lq-brand-color);
+    color: var(--lq-ui-accent);
 }
 
 .dash-section-head--row {
@@ -729,7 +724,7 @@
 
 .dash-input:focus {
     background: var(--lq-bg-surface);
-    border-color: var(--lq-brand-color);
+    border-color: var(--lq-ui-accent);
 }
 
 .dash-input--mono {
@@ -773,9 +768,36 @@
     cursor: default;
 }
 
+/*
+ * Estiliza el botón nativo "Elegir archivo" con `::file-selector-button` (soportado en
+ * Chrome/Edge/Firefox/Safari actuales) en vez del look gris de fábrica del navegador,
+ * que desentonaba contra el resto de los campos del formulario.
+ */
 .dash-input--file {
     padding: 8px 10px;
     font-size: 13px;
+    color: var(--lq-text-secondary);
+    cursor: pointer;
+}
+
+.dash-input--file::file-selector-button,
+.dash-input--file::-webkit-file-upload-button {
+    margin-right: 12px;
+    padding: 7px 14px;
+    border-radius: var(--lq-radius-sm);
+    border: 1px solid var(--lq-border-color);
+    background: var(--lq-bg-subtle);
+    color: var(--lq-text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.dash-input--file:hover::file-selector-button,
+.dash-input--file:hover::-webkit-file-upload-button {
+    background: var(--lq-bg-surface);
+    border-color: var(--lq-text-muted);
 }
 
 .dash-check-inline {
@@ -799,12 +821,59 @@
     gap: 18px;
 }
 
-.custom-preview-sticky {
+/*
+ * El `position: sticky` va en `.custom-preview-col` (hijo DIRECTO de `.custom-layout`), no en
+ * un div interno: sticky solo tiene "recorrido" para quedarse anclado mientras el contenedor
+ * que lo envuelve sea más alto que él. Como `.custom-preview-col` y `form#customForm` son
+ * hermanos apilados dentro de `.custom-layout`, es ESE padre (alto = vista previa + formulario)
+ * el que le da espacio para anclarse.
+ *
+ * Para que de verdad se vea como un header fijo (y el formulario "pase por debajo" en vez de
+ * asomarse por los costados), este contenedor lleva fondo OPACO de ancho completo + sombra:
+ * un elemento `position: sticky` ya pinta por encima del contenido estático que sigue en el
+ * documento (regla de stacking de CSS2.1: positioned > in-flow estático), así que basta con
+ * que no sea transparente para que el formulario quede tapado al desplazarse debajo.
+ */
+.custom-preview-col {
     position: sticky;
     top: 118px;
+    z-index: 5;
+    background: var(--lq-bg-page);
+    padding: 14px 16px 18px;
+    margin: 0 -16px;
+    border-bottom: 1px solid var(--lq-border-color);
+    box-shadow: 0 12px 20px -16px rgba(15, 23, 42, 0.35);
+}
+
+@media (min-width: 640px) {
+    .custom-preview-col {
+        margin: 0 -24px;
+        padding: 14px 24px 18px;
+    }
+}
+
+@media (min-width: 1024px) {
+    .custom-preview-col {
+        top: 0;
+        margin: 0 -40px;
+        padding: 20px 40px 24px;
+    }
+}
+
+.custom-preview-sticky {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    max-width: 520px;
+    margin: 0 auto;
+}
+
+.custom-preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
 }
 
 .custom-preview-eyebrow {
@@ -815,11 +884,73 @@
     color: var(--lq-text-muted);
 }
 
+.custom-save-status {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--lq-text-muted);
+    min-height: 16px;
+}
+
+.custom-save-status--saving {
+    color: var(--lq-text-muted);
+}
+
+.custom-save-status--saved {
+    color: var(--lq-success-text);
+}
+
+.custom-save-status--error {
+    color: var(--lq-danger-text);
+}
+
+/*
+ * Sin padding/borde propio: la vista previa debe verse EXACTAMENTE como la tarjeta real que
+ * recibe el cliente (`.loyalty-hero` de `customer/card.html.twig`), sin tamaños reducidos a
+ * mano que la hagan ver distinta — la tarjeta ya trae su propia sombra y bordes redondeados.
+ */
 .preview-stage {
-    padding: 16px;
-    border-radius: var(--lq-radius-lg);
-    background: var(--lq-bg-page);
-    border: 1px solid var(--lq-border-color);
+    display: flex;
+    flex-direction: column;
+}
+
+/*
+ * Franja compacta de sellos bajo la tarjeta: da feedback en vivo del icono/forma elegidos
+ * para los 5 estilos que NO superponen los sellos sobre una foto (ese caso, "Franja de
+ * Fotos", ya los muestra dentro de `.loyalty-hero-photoband`, así que aquí se oculta para
+ * no duplicarlos — selector de hermano general, sin JS extra).
+ */
+#previewHero.loyalty-hero--photo ~ #previewStampsStrip {
+    display: none;
+}
+
+.preview-stamps-strip {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--lq-border-color);
+}
+
+.preview-stamps-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--lq-text-muted);
+    margin-bottom: 8px;
+}
+
+.preview-stamps-row {
+    display: flex;
+    gap: 8px;
+}
+
+.stamp-slot--mini {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 auto;
+}
+
+.stamp-slot--mini .stamp-check {
+    width: 15px;
+    height: 15px;
 }
 
 .preset-grid {
@@ -843,7 +974,7 @@
 }
 
 .preset-chip:hover {
-    border-color: var(--lq-brand-color);
+    border-color: var(--lq-ui-accent);
     background: var(--lq-bg-surface);
 }
 
@@ -908,7 +1039,7 @@
 }
 
 .option-card-input:checked + .option-card-body {
-    border-color: var(--lq-brand-color);
+    border-color: var(--lq-ui-accent);
     background: var(--lq-bg-surface);
 }
 
@@ -919,28 +1050,28 @@
 }
 
 .option-card-preview--gradient {
-    background: linear-gradient(135deg, var(--lq-brand-color), var(--lq-brand-secondary));
+    background: linear-gradient(135deg, var(--lq-ui-accent), var(--lq-ui-accent-secondary));
 }
 
 .option-card-preview--dark {
     background: linear-gradient(135deg, #0f172a, #1e293b);
-    border: 1px solid var(--lq-brand-color);
+    border: 1px solid var(--lq-ui-accent);
 }
 
 .option-card-preview--light {
     background: #ffffff;
     border: 1px solid var(--lq-border-color);
-    border-top: 4px solid var(--lq-brand-color);
+    border-top: 4px solid var(--lq-ui-accent);
 }
 
 .option-card-preview--pattern {
     background:
         radial-gradient(rgba(255, 255, 255, 0.35) 1.5px, transparent 1.5px) 0 0 / 10px 10px,
-        linear-gradient(135deg, var(--lq-brand-color), var(--lq-brand-secondary));
+        linear-gradient(135deg, var(--lq-ui-accent), var(--lq-ui-accent-secondary));
 }
 
 .option-card-preview--vibrant {
-    background: linear-gradient(120deg, var(--lq-brand-color), var(--lq-brand-secondary));
+    background: linear-gradient(120deg, var(--lq-ui-accent), var(--lq-ui-accent-secondary));
 }
 
 .option-card-title {
@@ -979,9 +1110,9 @@
 }
 
 .icon-option-input:checked + .icon-option-box {
-    border-color: var(--lq-brand-color);
-    background: color-mix(in srgb, var(--lq-brand-color) 8%, var(--lq-bg-surface));
-    color: var(--lq-brand-color);
+    border-color: var(--lq-ui-accent);
+    background: color-mix(in srgb, var(--lq-ui-accent) 8%, var(--lq-bg-surface));
+    color: var(--lq-ui-accent);
 }
 
 .icon-option-svg {
@@ -1017,9 +1148,9 @@
 }
 
 .shape-option-input:checked + .shape-option-pill {
-    border-color: var(--lq-brand-color);
+    border-color: var(--lq-ui-accent);
     background: var(--lq-bg-surface);
-    color: var(--lq-brand-color);
+    color: var(--lq-ui-accent);
 }
 
 .shape-mini {
@@ -1069,13 +1200,8 @@
 }
 
 .token-chip:hover {
-    border-color: var(--lq-brand-color);
-    color: var(--lq-brand-color);
-}
-
-.custom-save-bar {
-    display: flex;
-    justify-content: flex-end;
+    border-color: var(--lq-ui-accent);
+    color: var(--lq-ui-accent);
 }
 
 .mov-filter-form,
@@ -1113,8 +1239,8 @@
 }
 
 .mov-mode-pill.is-active {
-    background: var(--lq-brand-color);
-    border-color: var(--lq-brand-color);
+    background: var(--lq-ui-accent);
+    border-color: var(--lq-ui-accent);
     color: var(--lq-text-inverse);
 }
 
@@ -1372,10 +1498,6 @@
     flex: 1;
 }
 
-.custom-save-bar .dash-btn {
-    width: 100%;
-}
-
 @media (min-width: 480px) {
     .dash-qr-box {
         flex-direction: row;
@@ -1395,12 +1517,6 @@
     .scan-input-row {
         flex-direction: row;
         align-items: center;
-    }
-}
-
-@media (min-width: 640px) {
-    .custom-save-bar .dash-btn {
-        width: auto;
     }
 }
 
@@ -1515,7 +1631,7 @@
 
     .dash-nav-link.is-active {
         background: var(--lq-bg-subtle);
-        border-left-color: var(--lq-brand-color);
+        border-left-color: var(--lq-ui-accent);
     }
 
     .dash-actions {
@@ -1533,11 +1649,6 @@
         flex: none;
         width: 100%;
         justify-content: center;
-    }
-
-    .dash-actions .theme-switch {
-        justify-content: center;
-        padding: 6px 0;
     }
 
     .dash-container {

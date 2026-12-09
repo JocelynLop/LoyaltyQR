@@ -12,6 +12,8 @@ use Twig\TwigFunction;
  * Funciones registradas en plantillas:
  * - `lq_stamp_icon_svg(iconKey, class)`: devuelve el `<svg>` seguro del icono de sello elegido.
  * - `lq_brand_catalog()`: expone estilos de tarjeta, iconos, formas y paletas de colores.
+ * - `lq_on_brand_color(primary, secondary)`: color de texto (blanco o casi-negro) legible
+ *   sobre el degradado `--lq-brand-color`/`--lq-brand-secondary` elegido por el negocio.
  */
 class BrandExtension extends AbstractExtension
 {
@@ -26,6 +28,7 @@ class BrandExtension extends AbstractExtension
             // Marcado como `is_safe: ['html']` porque `getIconSvg()` devuelve SVG controlado y escapado.
             new TwigFunction('lq_stamp_icon_svg', [$this, 'renderStampIconSvg'], ['is_safe' => ['html']]),
             new TwigFunction('lq_brand_catalog', [$this, 'getCatalog']),
+            new TwigFunction('lq_on_brand_color', [$this->brandThemeService, 'resolveOnBrandTextColor']),
         ];
     }
 
