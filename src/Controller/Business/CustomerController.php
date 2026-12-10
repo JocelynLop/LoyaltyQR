@@ -28,6 +28,13 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('ROLE_BUSINESS')]
 class CustomerController extends AbstractController
 {
+    /**
+     * Pestaña `list`: agrupa todas las tarjetas del negocio por cliente (un cliente puede
+     * tener varias tarjetas, de distintos programas). El buscador (`q`) filtra en PHP
+     * sobre los datos ya agrupados, no en la consulta — es intencional: ya se cargó todo
+     * en una sola query (`findAllForBusinessWithCustomerAndProgram`), así que filtrar
+     * antes de agrupar no ahorraría ninguna consulta extra y complicaría el agrupado.
+     */
     #[Route('/dashboard/clientes', name: 'app_business_clients', methods: ['GET'])]
     public function list(Request $request, LoyaltyCardRepository $cardRepository): Response
     {
@@ -82,6 +89,12 @@ class CustomerController extends AbstractController
         ]);
     }
 
+    /**
+     * Guarda qué datos pide el negocio al registrar un cliente nuevo (pestaña `settings`).
+     * Los tres campos (`askEmail`/`askSex`/`askBirthdate`) ya existían en `Business` y los
+     * consulta el flujo de registro real del cliente; a esta pantalla solo le faltaba
+     * existir para poder configurarlos sin tocar la base de datos a mano.
+     */
     #[Route('/dashboard/clientes/configuracion', name: 'app_business_customer_settings_update', methods: ['POST'])]
     public function updateSettings(Request $request, EntityManagerInterface $em): Response
     {

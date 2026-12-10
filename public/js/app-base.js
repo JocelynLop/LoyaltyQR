@@ -101,6 +101,10 @@ document.addEventListener('DOMContentLoaded', () => {
         keyformat: (v) => /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{4}$/.test(v.toUpperCase()),
     };
 
+    // TODO: PW_RULE_LABELS no se usa en este archivo — las etiquetas del checklist se
+    // escriben directo en cada template (`<li data-rule="...">Texto</li>`). Queda aquí
+    // como referencia de los textos esperados por regla; si se usa en el futuro para
+    // generar el checklist desde JS, hay que mantenerlo sincronizado con los templates.
     const PW_RULE_LABELS = {
         len6: 'Mínimo 6 caracteres',
         digit: 'Al menos un número',

@@ -673,6 +673,12 @@
     color: var(--lq-text-muted);
 }
 
+/*
+ * Rejilla de 2 columnas para formularios largos con varios campos relacionados
+ * (`/dashboard/cuenta`, `/admin/cuenta`, altas/ediciones del panel admin), en vez de la
+ * columna única apretada de antes. `.dash-field--full` (debajo, en el mismo breakpoint)
+ * deja que un campo puntual (ej. correo, usuario) ocupe las dos columnas.
+ */
 .dash-form-grid {
     display: grid;
     grid-template-columns: 1fr;
@@ -884,6 +890,12 @@
     color: var(--lq-text-muted);
 }
 
+/*
+ * Reemplaza el flash de éxito/error de siempre: el formulario de personalización ya no
+ * tiene botón "Guardar" (se autoguarda por `fetch()` en cada cambio), así que esta es la
+ * única señal de que el cambio sí llegó al servidor. `min-height` fijo evita que el texto
+ * que aparece/desaparece empuje el layout de arriba hacia abajo.
+ */
 .custom-save-status {
     font-size: 12px;
     font-weight: 600;

@@ -85,6 +85,11 @@ class BusinessClientsAndProgramsTest extends WebTestCase
         $this->assertStringContainsString($program->getTitle(), $content);
     }
 
+    /**
+     * 404, no 403: `CustomerController::detail()` ni siquiera revela que el cliente existe
+     * para otro negocio (ver comentario del método) — un negocio nunca debe poder confirmar
+     * por este camino si un cliente ajeno existe en el sistema.
+     */
     public function testClientDetailPageIsNotFoundForCustomerOfAnotherBusiness(): void
     {
         $businessA = $this->createBusiness('negocio-a@example.com');

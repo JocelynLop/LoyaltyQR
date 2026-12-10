@@ -123,6 +123,10 @@ class BusinessCustomizationTest extends WebTestCase
 
         $this->client->request('GET', '/dashboard/personalizacion');
         $this->assertResponseIsSuccessful();
+        // TODO: solo verifica que se aplique la clase del estilo "photo"; no verifica el
+        // fix de esta sesión (que la franja de fotos ya no reemplaza el degradado de marca
+        // con `!important` — ver customer-portal.css). Cubrir eso requeriría inspeccionar
+        // el CSS computado, no solo el HTML renderizado.
         $this->assertStringContainsString('loyalty-hero loyalty-hero--photo', (string) $this->client->getResponse()->getContent());
     }
 

@@ -244,6 +244,12 @@ class BrandThemeService
      *
      * Fórmula YIQ (luminancia perceptual aproximada, 0-255): promedia primario y secundario
      * cuando ambos son válidos, igual que el degradado CSS los combina.
+     *
+     * Esta misma fórmula y umbral (128) están DUPLICADOS a propósito en `public/js/dashboard.js`
+     * (`resolveOnBrand()`/`colorYiq()`), para que el render del servidor (tarjeta real del
+     * cliente, vía `BrandExtension::lq_on_brand_color`) y la vista previa en vivo de
+     * `/dashboard/personalizacion` siempre calculen el mismo color — si se cambia esta
+     * fórmula aquí, hay que cambiarla también allá.
      */
     public function resolveOnBrandTextColor(?string $primaryHex, ?string $secondaryHex = null): string
     {
@@ -257,6 +263,7 @@ class BrandThemeService
         return $yiq >= 128 ? '#0f172a' : '#ffffff';
     }
 
+    /** Luminancia YIQ (0-255) de un color `#rrggbb` ya validado. */
     private function colorYiq(string $hex): float
     {
         $hex = ltrim($hex, '#');

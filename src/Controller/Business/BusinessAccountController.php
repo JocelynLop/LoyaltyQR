@@ -26,6 +26,12 @@ class BusinessAccountController extends AbstractController
 {
     private const MIN_PASSWORD_LENGTH = 6;
 
+    /**
+     * Dos pestañas server-rendered sobre la misma ruta (`?tab=account|subscription`, igual
+     * que `.lq-tabs` en otras secciones). El `POST` de ambas pestañas llega aquí mismo,
+     * distinguido por el campo oculto `form_name` (`credentials` vs `proof`): la de
+     * credenciales se valida inline, la de comprobante de pago delega en `handleProofUpload()`.
+     */
     #[Route('/dashboard/cuenta', name: 'app_business_account', methods: ['GET', 'POST'])]
     public function index(
         Request $request,

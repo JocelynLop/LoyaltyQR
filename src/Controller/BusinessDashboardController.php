@@ -39,8 +39,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class BusinessDashboardController extends AbstractController
 {
     /**
-     * Pantalla principal del dashboard: muestra KPIs, tarjetas de programas con su QR
-     * público y la tabla de tarjetas emitidas a clientes (con actualización en vivo).
+     * Pantalla principal del dashboard: KPIs (incluido el conteo de programas, con link a
+     * `programs()`) y la tabla de tarjetas emitidas a clientes (con actualización en vivo).
+     * La cuadrícula de programas con su QR ya NO vive aquí, ver `programs()` más abajo.
      */
     #[Route('/dashboard', name: 'app_business_dashboard')]
     public function index(
@@ -1083,6 +1084,11 @@ class BusinessDashboardController extends AbstractController
         }
     }
 
+    /**
+     * Elimina del disco la imagen de portada anterior del negocio si reside dentro de
+     * `/uploads/covers/`. Mismo patrón que `deleteLocalLogoIfExists()` (`basename()` evita
+     * Path Traversal).
+     */
     private function deleteLocalCoverImageIfExists(?string $coverImagePath): void
     {
         if ($coverImagePath === null || !str_starts_with($coverImagePath, '/uploads/covers/')) {
