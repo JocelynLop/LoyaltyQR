@@ -1510,3 +1510,80 @@
         height: 260px;
     }
 }
+
+/* Verificación de canje por WhatsApp (5 min) en la barra "Modo negocio" de `/tarjeta/{token}` */
+.biz-scan-bar-actions .is-hidden {
+    display: none;
+}
+
+.biz-scan-redeem {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+}
+
+.biz-scan-redeem-row,
+.biz-scan-redeem-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.biz-scan-btn--whatsapp {
+    background: #16a34a;
+    color: #ffffff;
+}
+
+.biz-scan-btn--whatsapp:hover {
+    background: #15803d;
+}
+
+.biz-scan-btn--whatsapp:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+.biz-scan-code-input {
+    width: 160px;
+    padding: 7px 10px;
+    border-radius: var(--lq-radius-sm);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-align: center;
+    outline: none;
+}
+
+.biz-scan-code-input::placeholder {
+    color: #94a3b8;
+    letter-spacing: 0;
+    font-weight: 500;
+    font-family: inherit;
+}
+
+.biz-scan-code-input:focus {
+    border-color: #10b981;
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.biz-scan-redeem-status {
+    font-size: 12px;
+    font-weight: 600;
+    color: #86efac;
+}
+
+.biz-scan-redeem-status.is-expired {
+    color: #fde047;
+}
+
+.biz-scan-redeem-error {
+    font-size: 12px;
+    font-weight: 600;
+    color: #fca5a5;
+}

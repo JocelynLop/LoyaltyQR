@@ -1,16 +1,8 @@
 framework:
     rate_limiter:
-        # Usado manualmente en CustomerPortalController para las búsquedas/inicios de
-        # sesión de clientes (/mi-tarjeta, /p/{token}, /negocio/{id}/cliente), que no
-        # pasan por el firewall de Symfony Security (ese usa login_throttling en security.yaml).
+        # Limita por IP los intentos de acceso directo de clientes (/acceso,
+        # CustomerAuthController), que no pasan por login_throttling de security.yaml.
         customer_login:
-            policy: 'sliding_window'
-            limit: 5
-            interval: '15 minutes'
-
-        # Limita las solicitudes de recuperación de contraseña (negocio y cliente) por IP,
-        # para evitar enumeración de correos/teléfonos y spam de correos de recuperación.
-        password_reset:
             policy: 'sliding_window'
             limit: 5
             interval: '15 minutes'

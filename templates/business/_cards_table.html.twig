@@ -51,11 +51,23 @@
                                         </form>
                                     {% endif %}
                                 {% else %}
-                                    <form method="post" action="{{ path('app_business_card_redeem', {id: card.id}) }}" class="dash-inline-form">
-                                        <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
-                                        <input type="hidden" name="reward_token" value="{{ card.rewardToken }}">
-                                        <button type="submit" class="dash-mini-btn dash-mini-btn--success">Canjear</button>
-                                    </form>
+                                    <button
+                                        type="button"
+                                        class="dash-mini-btn dash-mini-btn--success js-open-redeem-modal"
+                                        data-card-id="{{ card.id }}"
+                                        data-customer-name="{{ card.customer.name }}"
+                                        data-customer-phone="{{ card.customer.phone }}"
+                                        data-program-title="{{ card.program.title }}"
+                                        data-reward-desc="{{ card.program.rewardDescription }}"
+                                        data-reward-token="{{ card.rewardToken }}"
+                                        data-csrf-token="{{ csrf_token('card_action_' ~ card.id) }}"
+                                        data-generate-url="{{ path('app_business_card_redeem_code', {id: card.id}) }}"
+                                        data-redeem-url="{{ path('app_business_card_redeem', {id: card.id}) }}"
+                                        data-redirect-to="{{ path('app_business_dashboard') }}"
+                                        data-active-expires-ts="{{ card.hasActiveRedeemCode ? card.redeemCodeExpiresAt.timestamp : 0 }}"
+                                    >
+                                        Canjear
+                                    </button>
                                 {% endif %}
                                 <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" target="_blank" class="dash-mini-btn dash-mini-btn--ghost">
                                     Ver tarjeta

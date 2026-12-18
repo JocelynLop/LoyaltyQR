@@ -13,7 +13,7 @@
 {% block title %}Panel — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261216">
 {% endblock %}
 
 {% block body %}
@@ -100,8 +100,11 @@
         </section>
     </main>
 </div>
+
+{% include 'business/_redeem_modal.html.twig' %}
 {% endblock %}
 
 {% block page_javascripts %}
     <script src="{{ asset('js/dashboard.js') }}"></script>
+    <script src="{{ asset('js/redeem-verification.js') }}"></script>
 {% endblock %}

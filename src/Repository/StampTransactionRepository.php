@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Entity\Business;
+use App\Entity\Customer;
 use App\Entity\LoyaltyCard;
 use App\Entity\StampTransaction;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -123,5 +124,73 @@ class StampTransactionRepository extends ServiceEntityRepository
             ->getSingleScalarResult();
 
         return $count > 0;
+    }
+
+    /**
+     * Devuelve por cada cliente del negocio las fechas mínima y máxima de sus transacciones
+     * (sellos o canjes), en una sola consulta agregada para clasificar antigüedad de visitas
+     * sin provocar consultas N+1.
+     *
+     * @return array<int, array{firstTxAt: \DateTimeImmutable, lastTxAt: \DateTimeImmutable}>
+     */
+    public function findActivityBoundsByCustomerForBusiness(Business $business): array
+    {
+        $rows = $this->createQueryBuilder('s')
+            ->select('IDENTITY(lc.customer) AS customerId, MIN(s.createdAt) AS firstTxAt, MAX(s.createdAt) AS lastTxAt')
+            ->innerJoin('s.loyaltyCard', 'lc')
+            ->andWhere('lc.business = :business')
+            ->setParameter('business', $business)
+            ->groupBy('lc.customer')
+            ->getQuery()
+            ->getArrayResult();
+
+        $bounds = [];
+        foreach ($rows as $row) {
+            if (empty($row['customerId']) || empty($row['firstTxAt']) || empty($row['lastTxAt'])) {
+                continue;
+            }
+            $customerId = (int) $row['customerId'];
+            $bounds[$customerId] = [
+                'firstTxAt' => $row['firstTxAt'] instanceof \DateTimeImmutable
+                    ? $row['firstTxAt']
+                    : new \DateTimeImmutable((string) $row['firstTxAt']),
+                'lastTxAt' => $row['lastTxAt'] instanceof \DateTimeImmutable
+                    ? $row['lastTxAt']
+                    : new \DateTimeImmutable((string) $row['lastTxAt']),
+            ];
+        }
+
+        return $bounds;
+    }
+
+    /**
+     * Devuelve las fechas mínima y máxima de transacciones de un cliente concreto dentro de un negocio.
+     *
+     * @return array{firstTxAt: \DateTimeImmutable, lastTxAt: \DateTimeImmutable}|null
+     */
+    public function findActivityBoundsForBusinessAndCustomer(Business $business, Customer $customer): ?array
+    {
+        $row = $this->createQueryBuilder('s')
+            ->select('MIN(s.createdAt) AS firstTxAt, MAX(s.createdAt) AS lastTxAt')
+            ->innerJoin('s.loyaltyCard', 'lc')
+            ->andWhere('lc.business = :business')
+            ->andWhere('lc.customer = :customer')
+            ->setParameter('business', $business)
+            ->setParameter('customer', $customer)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        if (!$row || empty($row['firstTxAt']) || empty($row['lastTxAt'])) {
+            return null;
+        }
+
+        return [
+            'firstTxAt' => $row['firstTxAt'] instanceof \DateTimeImmutable
+                ? $row['firstTxAt']
+                : new \DateTimeImmutable((string) $row['firstTxAt']),
+            'lastTxAt' => $row['lastTxAt'] instanceof \DateTimeImmutable
+                ? $row['lastTxAt']
+                : new \DateTimeImmutable((string) $row['lastTxAt']),
+        ];
     }
 }

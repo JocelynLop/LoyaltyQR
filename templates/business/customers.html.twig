@@ -15,7 +15,7 @@
 {% block title %}Clientes — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261217">
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261209">
 {% endblock %}
 
@@ -73,23 +73,55 @@
         {% else %}
             <section class="dash-section">
                 <form method="get" action="{{ path('app_business_clients') }}" class="dash-cards-toolbar">
+                    {% if tierFilter != 'all' %}
+                        <input type="hidden" name="tier" value="{{ tierFilter }}">
+                    {% endif %}
                     <input
                         type="search"
                         name="q"
                         value="{{ search }}"
                         class="dash-input"
-                        placeholder="Buscar por nombre, correo o teléfono..."
+                        placeholder="Buscar por nombre, correo, teléfono o nivel..."
                         autocomplete="off"
                     >
                     <span class="dash-cards-search-count">{{ totalCount }} cliente{{ totalCount == 1 ? '' : 's' }}</span>
                 </form>
 
+                <div class="clients-tier-filters" role="navigation" aria-label="Filtrar por tipo de cliente">
+                    {% for item in [
+                        {key: 'all', label: 'Todos', count: tierCounts.all, title: 'Todos tus clientes'},
+                        {key: 'new', label: 'Nuevos', count: tierCounts.new, title: 'Menos de 1 mes asistiendo'},
+                        {key: 'frequent', label: 'Frecuentes', count: tierCounts.frequent, title: '1 a 2 meses asistiendo'},
+                        {key: 'loyal', label: 'Leales', count: tierCounts.loyal, title: '3 o más meses asistiendo'},
+                    ] %}
+                        <a
+                            href="{{ path('app_business_clients', {q: search ?: null, tier: item.key == 'all' ? null : item.key}) }}"
+                            class="mov-mode-pill {{ tierFilter == item.key ? 'is-active' : '' }}"
+                            title="{{ item.title }}"
+                        >
+                            {{ item.label }} ({{ item.count }})
+                        </a>
+                    {% endfor %}
+                </div>
+
                 {% if rows is empty %}
                     <div class="dash-empty">
                         <p class="dash-empty-title lq-font-display">
-                            {{ search ? 'Sin resultados para "' ~ search ~ '"' : 'Todavía no tienes clientes registrados' }}
+                            {% if search %}
+                                Sin resultados para "{{ search }}"
+                            {% elseif tierFilter != 'all' %}
+                                No tienes clientes en esta categoría todavía
+                            {% else %}
+                                Todavía no tienes clientes registrados
+                            {% endif %}
                         </p>
-                        <p class="dash-empty-desc">Cuando se registren escaneando tu QR aparecerán aquí.</p>
+                        <p class="dash-empty-desc">
+                            {% if tierFilter != 'all' or search %}
+                                Prueba cambiando el filtro o limpiando tu búsqueda.
+                            {% else %}
+                                Cuando se registren escaneando tu QR aparecerán aquí.
+                            {% endif %}
+                        </p>
                     </div>
                 {% else %}
                     <div class="dash-table-wrap">
@@ -97,6 +129,7 @@
                             <thead>
                                 <tr>
                                     <th>Cliente</th>
+                                    <th>Nivel</th>
                                     <th>Teléfono</th>
                                     <th>Correo</th>
                                     <th>Programas</th>
@@ -108,10 +141,18 @@
                                 {% for row in rows %}
                                     <tr>
                                         <td class="dash-td-strong">{{ row.customer.name }}</td>
+                                        <td>
+                                            <span
+                                                class="dash-pill dash-pill--tier-{{ row.tier.key }}"
+                                                title="{{ row.tier.description }}"
+                                            >
+                                                {{ row.tier.label }}
+                                            </span>
+                                        </td>
                                         <td>{{ row.customer.phone }}</td>
                                         <td>{{ row.customer.email ?: '—' }}</td>
                                         <td>{{ row.programTitles|join(', ') }}</td>
-                                        <td>{{ row.customer.registeredAt|date('d/m/Y') }}</td>
+                                        <td>{{ (row.tier.firstAt ?? row.customer.registeredAt)|date('d/m/Y') }}</td>
                                         <td>
                                             <a href="{{ path('app_business_customer_detail', {id: row.customer.id}) }}" class="dash-mini-btn dash-mini-btn--ghost">
                                                 Ver información

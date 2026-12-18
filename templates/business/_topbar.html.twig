@@ -2,7 +2,7 @@
     Parcial reutilizable de cabecera y navegación del panel de negocios.
     Variables requeridas: `business` (entidad autenticada) y `activeTab`
     (`dashboard` | `programs` | `clients` | `scan` | `movements` | `inactive` | `analytics`
-    | `customization` | `customer_link` | `account`).
+    | `customization` | `account`).
 
     `.dash-business-meta`, `.dash-actions`, `.dash-expiry-banner` y `.dash-nav-wrap` son
     hijos DIRECTOS de `.dash-topbar` (sin wrapper), EN ESTE ORDEN a propósito: en móvil
@@ -60,9 +60,6 @@
             </a>
             <a href="{{ path('app_business_customization') }}" class="dash-nav-link {{ activeTab == 'customization' ? 'is-active' : '' }}">
                 Personalización
-            </a>
-            <a href="{{ path('app_business_customer_link') }}" class="dash-nav-link {{ activeTab == 'customer_link' ? 'is-active' : '' }}">
-                Vincular cliente
             </a>
             <a href="{{ path('app_business_account') }}" class="dash-nav-link {{ activeTab == 'account' ? 'is-active' : '' }}">
                 Cuenta

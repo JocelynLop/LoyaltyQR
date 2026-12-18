@@ -80,6 +80,37 @@ class BrandThemeServiceTest extends TestCase
         $this->assertStringStartsWith('https://wa.me/525511223344?text=', $payload['url']);
     }
 
+    public function testBuildRedeemCodeWhatsappPayloadIncludesCodeAndFiveMinuteNotice(): void
+    {
+        $business = (new Business())
+            ->setBusinessName('Café Sol')
+            ->setWhatsappCountryCode('52');
+
+        $program = (new RewardProgram())
+            ->setTitle('Café Frecuente')
+            ->setRewardDescription('1 Capuchino gratis')
+            ->setRequiredStamps(5);
+
+        $customer = (new Customer())
+            ->setName('Ana Pérez')
+            ->setPhone('2291234567');
+
+        $card = (new LoyaltyCard())
+            ->setBusiness($business)
+            ->setProgram($program)
+            ->setCustomer($customer);
+
+        $payload = $this->service->buildRedeemCodeWhatsappPayload($business, $card, '482915');
+
+        $this->assertNotNull($payload);
+        $this->assertSame('522291234567', $payload['phone']);
+        $this->assertStringContainsString('482915', $payload['message']);
+        $this->assertStringContainsString('5 minutos', $payload['message']);
+        $this->assertStringContainsString('Ana Pérez', $payload['message']);
+        $this->assertStringContainsString('Café Sol', $payload['message']);
+        $this->assertStringStartsWith('https://wa.me/522291234567?text=', $payload['url']);
+    }
+
     public function testIsValidHexColor(): void
     {
         $this->assertTrue($this->service->isValidHexColor('#1e3a8a'));
