@@ -135,13 +135,16 @@ class LoyaltyCardRepository extends ServiceEntityRepository
             return null;
         }
 
+        $digits = str_contains($clean, '@') ? $clean : (preg_replace('/\D+/', '', $clean) ?: $clean);
+
         return $this->createQueryBuilder('lc')
             ->innerJoin('lc.customer', 'c')
             ->andWhere('lc.business = :business')
-            ->andWhere('LOWER(c.email) = :email OR c.phone = :phone')
+            ->andWhere('LOWER(c.email) = :email OR c.phone = :phone OR c.phone = :phoneDigits')
             ->setParameter('business', $business)
             ->setParameter('email', mb_strtolower($clean))
             ->setParameter('phone', $clean)
+            ->setParameter('phoneDigits', $digits)
             ->orderBy('lc.id', 'DESC')
             ->setMaxResults(1)
             ->getQuery()

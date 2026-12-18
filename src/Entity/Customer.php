@@ -12,15 +12,15 @@ use Symfony\Component\Security\Core\User\UserInterface;
 /**
  * Entidad que representa a un cliente, con identidad GLOBAL (ya no aislada por negocio).
  *
- * Rediseño F3: el cliente no tiene usuario ni contraseña. Su identidad es su teléfono
- * (único en todo el sistema) y, si la da, su correo. El acceso se resuelve por uno de
- * tres mecanismos, ninguno con contraseña:
- * 1. Dispositivo recordado (`CustomerDevice`): cookie de larga duración emparejada al
- *    registrarse o vincularse; es la vía normal una vez instalada la PWA.
- * 2. Enlace mágico por correo (`CustomerMagicLink`), para quien tiene correo y cambia de
- *    dispositivo.
- * 3. Vinculación en mostrador (`CustomerLinkRequest`), para quien solo tiene WhatsApp y
- *    cambia de dispositivo: el negocio confirma su identidad en persona con su escáner.
+ * El cliente no tiene usuario ni contraseña. Su identidad es su teléfono (único en todo
+ * el sistema) y, si la da, su correo. El acceso se resuelve sin contraseña por dos vías:
+ * 1. Dispositivo recordado (`CustomerDevice`): cookie de larga duración (180 días)
+ *    emparejada al registrarse o entrar; es la vía normal del día a día.
+ * 2. Acceso directo (`/acceso`, `CustomerAuthController`): nombre completo + correo o
+ *    teléfono registrado, sin enlace por correo ni vinculación en mostrador.
+ *
+ * La protección al canjear premios recae en el código aleatorio de 6 dígitos (5 minutos)
+ * enviado por WhatsApp al teléfono registrado (`LoyaltyCard::$redeemCode`).
  *
  * Implementa `UserInterface` (no `PasswordAuthenticatedUserInterface`) para ser un
  * principal de Symfony Security real en el firewall `main`, compartido con `Business`
@@ -28,7 +28,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
  *
  * Qué datos pide cada negocio al registrar (nombre y teléfono siempre obligatorios;
  * correo, sexo y fecha de nacimiento configurables por negocio) vive en
- * `RewardProgram`/`Business`, no aquí: esta entidad solo guarda el valor si se capturó.
+ * `Business`, no aquí: esta entidad solo guarda el valor si se capturó.
  */
 #[ORM\Entity(repositoryClass: CustomerRepository::class)]
 #[ORM\UniqueConstraint(name: 'UNIQ_CUSTOMER_PHONE', fields: ['phone'])]
@@ -51,7 +51,7 @@ class Customer implements UserInterface
     #[ORM\Column(length: 30)]
     private ?string $phone = null;
 
-    /** Correo electrónico del cliente (opcional; habilita el enlace mágico de acceso). */
+    /** Correo electrónico del cliente (opcional; utilizable como identificador en `/acceso`). */
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $email = null;
 

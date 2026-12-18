@@ -10,7 +10,7 @@
 {% block title %}{{ customer.name }} — Clientes{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261217">
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261209">
 {% endblock %}
 
@@ -22,8 +22,22 @@
         {% include '_back_link.html.twig' with {href: path('app_business_clients'), label: 'Volver a clientes'} %}
 
         <div class="dash-section-head">
-            <h1 class="dash-section-title lq-font-display">{{ customer.name }}</h1>
+            <div class="dash-section-title-row">
+                <h1 class="dash-section-title lq-font-display">{{ customer.name }}</h1>
+                <span class="dash-pill dash-pill--tier-{{ tier.key }}" title="{{ tier.description }}">
+                    Cliente {{ tier.label }}
+                </span>
+            </div>
+            <p class="dash-section-sub">{{ tier.description }}</p>
         </div>
+
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="dash-flash dash-flash--{{ label }}" role="status">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endfor %}
 
         <section class="dash-panel">
             <h2 class="dash-panel-title lq-font-display">Datos de registro</h2>
@@ -79,9 +93,30 @@
                                     </span>
                                 </td>
                                 <td>
-                                    <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" target="_blank" class="dash-mini-btn dash-mini-btn--ghost">
-                                        Ver tarjeta
-                                    </a>
+                                    <div class="dash-table-actions">
+                                        {% if isReady %}
+                                            <button
+                                                type="button"
+                                                class="dash-mini-btn dash-mini-btn--success js-open-redeem-modal"
+                                                data-card-id="{{ card.id }}"
+                                                data-customer-name="{{ customer.name }}"
+                                                data-customer-phone="{{ customer.phone }}"
+                                                data-program-title="{{ card.program.title }}"
+                                                data-reward-desc="{{ card.program.rewardDescription }}"
+                                                data-reward-token="{{ card.rewardToken }}"
+                                                data-csrf-token="{{ csrf_token('card_action_' ~ card.id) }}"
+                                                data-generate-url="{{ path('app_business_card_redeem_code', {id: card.id}) }}"
+                                                data-redeem-url="{{ path('app_business_card_redeem', {id: card.id}) }}"
+                                                data-redirect-to="{{ path('app_business_customer_detail', {id: customer.id}) }}"
+                                                data-active-expires-ts="{{ card.hasActiveRedeemCode ? card.redeemCodeExpiresAt.timestamp : 0 }}"
+                                            >
+                                                Canjear premio
+                                            </button>
+                                        {% endif %}
+                                        <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" target="_blank" class="dash-mini-btn dash-mini-btn--ghost">
+                                            Ver tarjeta
+                                        </a>
+                                    </div>
                                 </td>
                             </tr>
                         {% endfor %}
@@ -91,4 +126,10 @@
         </section>
     </main>
 </div>
+
+{% include 'business/_redeem_modal.html.twig' %}
+{% endblock %}
+
+{% block page_javascripts %}
+    <script src="{{ asset('js/redeem-verification.js') }}"></script>
 {% endblock %}

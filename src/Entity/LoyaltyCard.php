@@ -66,6 +66,17 @@ class LoyaltyCard
     #[ORM\Column(length: 64, nullable: true)]
     private ?string $rewardToken = null;
 
+    /**
+     * Código aleatorio corto (6 dígitos) enviado por WhatsApp al cliente para autorizar
+     * el canje del premio. Caduca a los 5 minutos y se limpia inmediatamente al canjear.
+     */
+    #[ORM\Column(length: 12, nullable: true)]
+    private ?string $redeemCode = null;
+
+    /** Fecha y hora de vencimiento del código de canje (5 minutos desde su generación). */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $redeemCodeExpiresAt = null;
+
     /** Fecha y hora de emisión de la tarjeta. */
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
@@ -199,6 +210,47 @@ class LoyaltyCard
     public function setRewardToken(?string $rewardToken): static
     {
         $this->rewardToken = $rewardToken;
+
+        return $this;
+    }
+
+    public function getRedeemCode(): ?string
+    {
+        return $this->redeemCode;
+    }
+
+    public function setRedeemCode(?string $redeemCode): static
+    {
+        $this->redeemCode = $redeemCode;
+
+        return $this;
+    }
+
+    public function getRedeemCodeExpiresAt(): ?\DateTimeImmutable
+    {
+        return $this->redeemCodeExpiresAt;
+    }
+
+    public function setRedeemCodeExpiresAt(?\DateTimeImmutable $redeemCodeExpiresAt): static
+    {
+        $this->redeemCodeExpiresAt = $redeemCodeExpiresAt;
+
+        return $this;
+    }
+
+    public function hasActiveRedeemCode(?\DateTimeImmutable $now = null): bool
+    {
+        if ($this->redeemCode === null || $this->redeemCodeExpiresAt === null) {
+            return false;
+        }
+
+        return $this->redeemCodeExpiresAt > ($now ?? new \DateTimeImmutable());
+    }
+
+    public function clearRedeemCode(): static
+    {
+        $this->redeemCode = null;
+        $this->redeemCodeExpiresAt = null;
 
         return $this;
     }

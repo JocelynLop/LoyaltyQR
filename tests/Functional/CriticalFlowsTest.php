@@ -155,7 +155,7 @@ class CriticalFlowsTest extends WebTestCase
         );
     }
 
-    public function testRedeemIsBlockedOnSecondAttemptWithStaleRewardToken(): void
+    public function testRedeemRequiresValidFiveMinuteWhatsappCodeAndBlocksSecondAttempt(): void
     {
         $business = $this->createBusiness('canje@example.com', 'password123');
         $program = $this->createProgram($business, requiredStamps: 1);
@@ -169,20 +169,61 @@ class CriticalFlowsTest extends WebTestCase
         $rewardToken = $card->getRewardToken();
         $this->assertNotNull($rewardToken);
 
-        // Primer canje: debe tener éxito y limpiar el token.
-        $this->redeemCard($card, $rewardToken);
+        // Sin generar código de verificación por WhatsApp debe rechazarse.
+        $this->redeemCard($card, $rewardToken, '');
+        $card = $this->reloadCard($card->getId());
+        $this->assertSame(0, $card->getRedeemedCount(), 'No debe permitir canje sin código generado.');
+
+        // Genera código aleatorio (válido 5 minutos) y devuelve enlace wa.me con mensaje predeterminado.
+        $json = $this->generateRedeemCode($card);
+        $this->assertTrue($json['ok']);
+        $this->assertSame(300, $json['ttlSeconds']);
+        $this->assertTrue($json['hasValidPhone']);
+        $this->assertStringStartsWith('https://wa.me/', $json['whatsappUrl']);
+
+        $card = $this->reloadCard($card->getId());
+        $validCode = $card->getRedeemCode();
+        $this->assertNotNull($validCode);
+        $this->assertMatchesRegularExpression('/^\d{6}$/', $validCode);
+        $this->assertStringContainsString($validCode, (string) $json['whatsappMessage']);
+        $this->assertTrue($card->hasActiveRedeemCode());
+
+        // Código incorrecto debe rechazarse sin consumir el código válido.
+        $this->redeemCard($card, $rewardToken, '000000' === $validCode ? '999999' : '000000');
+        $card = $this->reloadCard($card->getId());
+        $this->assertSame(0, $card->getRedeemedCount(), 'Un código incorrecto no debe completar el canje.');
+
+        // Simular expiración (> 5 minutos): debe rechazarse e invalidarse.
+        $freshEm = static::getContainer()->get(EntityManagerInterface::class);
+        $cardToExpire = $freshEm->getRepository(LoyaltyCard::class)->find($card->getId());
+        $cardToExpire->setRedeemCodeExpiresAt(new \DateTimeImmutable('-1 second'));
+        $freshEm->flush();
+
+        $this->redeemCard($card, $rewardToken, $validCode);
+        $card = $this->reloadCard($card->getId());
+        $this->assertSame(0, $card->getRedeemedCount(), 'Un código expirado (> 5 minutos) debe rechazarse.');
+        $this->assertNull($card->getRedeemCode(), 'Al detectar expiración debe limpiarse el código vencido.');
+
+        // Generar un código fresco y canjear con éxito.
+        $this->generateRedeemCode($card);
+        $card = $this->reloadCard($card->getId());
+        $freshCode = $card->getRedeemCode();
+        $this->assertNotNull($freshCode);
+
+        $this->redeemCard($card, $rewardToken, $freshCode);
         $card = $this->reloadCard($card->getId());
         $this->assertSame(0, $card->getCurrentStamps());
         $this->assertSame(1, $card->getRedeemedCount());
         $this->assertNull($card->getRewardToken(), 'El rewardToken debe invalidarse inmediatamente tras canjear.');
+        $this->assertNull($card->getRedeemCode(), 'El código de WhatsApp debe invalidarse inmediatamente tras canjear.');
 
-        // Segundo intento reutilizando el mismo token (p. ej. una captura de pantalla vieja): debe rechazarse.
-        $this->redeemCard($card, $rewardToken);
+        // Segundo intento reutilizando el mismo token/código: debe rechazarse.
+        $this->redeemCard($card, $rewardToken, $freshCode);
         $card = $this->reloadCard($card->getId());
         $this->assertSame(
             1,
             $card->getRedeemedCount(),
-            'Un rewardToken ya usado no debe permitir un segundo canje.',
+            'Un rewardToken/código ya usado no debe permitir un segundo canje.',
         );
     }
 
@@ -363,13 +404,31 @@ class CriticalFlowsTest extends WebTestCase
         }
     }
 
-    private function redeemCard(LoyaltyCard $card, string $rewardToken): void
+    /** @return array<string, mixed> */
+    private function generateRedeemCode(LoyaltyCard $card): array
+    {
+        $this->client->request('GET', '/dashboard');
+        $token = $this->csrfToken('card_action_' . $card->getId());
+        $this->client->request(
+            'POST',
+            '/dashboard/card/' . $card->getId() . '/redeem-code',
+            ['_token' => $token],
+            [],
+            ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_ACCEPT' => 'application/json'],
+        );
+        $this->assertResponseIsSuccessful();
+
+        return json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    private function redeemCard(LoyaltyCard $card, string $rewardToken, string $redeemCode): void
     {
         $this->client->request('GET', '/dashboard');
         $token = $this->csrfToken('card_action_' . $card->getId());
         $this->client->request('POST', '/dashboard/card/' . $card->getId() . '/redeem', [
             '_token' => $token,
             'reward_token' => $rewardToken,
+            'redeem_code' => $redeemCode,
         ]);
         $this->assertResponseRedirects('/dashboard');
     }
