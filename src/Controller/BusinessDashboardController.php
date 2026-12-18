@@ -38,6 +38,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('ROLE_BUSINESS')]
 class BusinessDashboardController extends AbstractController
 {
+    /** Validez del código aleatorio de verificación enviado por WhatsApp (5 minutos). */
+    public const REDEEM_CODE_TTL_SECONDS = 300;
     /**
      * Pantalla principal del dashboard: KPIs (incluido el conteo de programas, con link a
      * `programs()`) y la tabla de tarjetas emitidas a clientes (con actualización en vivo).
@@ -238,12 +240,13 @@ class BusinessDashboardController extends AbstractController
                 $stampedTodayMap[$card->getId()] = $isStampedToday;
             }
             $signatureParts[] = sprintf(
-                '%d:%d:%d:%s:%d:%s',
+                '%d:%d:%d:%s:%d:%d:%s',
                 $card->getId() ?? 0,
                 $card->getCurrentStamps() ?? 0,
                 $card->getRedeemedCount() ?? 0,
                 (string) $card->getStatus(),
                 $isStampedToday ? 1 : 0,
+                $card->hasActiveRedeemCode($now) ? ($card->getRedeemCodeExpiresAt()?->getTimestamp() ?? 0) : 0,
                 (string) ($card->getCustomer()?->getName() ?? ''),
             );
         }
@@ -931,14 +934,130 @@ class BusinessDashboardController extends AbstractController
     }
 
     /**
+     * Genera un código aleatorio de 6 dígitos con validez de 5 minutos para autorizar el
+     * canje de una tarjeta completa, y construye el enlace `wa.me` con el mensaje
+     * predeterminado dirigido al WhatsApp registrado del cliente.
+     */
+    #[Route('/dashboard/card/{id}/redeem-code', name: 'app_business_card_redeem_code', methods: ['POST'])]
+    public function generateRedeemCode(
+        LoyaltyCard $card,
+        Request $request,
+        EntityManagerInterface $em,
+        BrandThemeService $brandThemeService,
+    ): Response {
+        $isJson = $request->isXmlHttpRequest()
+            || str_contains((string) $request->headers->get('Accept', ''), 'application/json');
+
+        /** @var Business $business */
+        $business = $this->getUser();
+
+        if ($card->getBusiness() !== $business) {
+            if ($isJson) {
+                return $this->json(['ok' => false, 'error' => 'Acceso denegado.'], Response::HTTP_FORBIDDEN);
+            }
+            throw $this->createAccessDeniedException();
+        }
+
+        $redirectUrl = $this->resolveSafeRedirect($request->request->get('redirect_to'));
+
+        if (!$this->isCsrfTokenValid('card_action_' . $card->getId(), (string) $request->request->get('_token'))) {
+            if ($isJson) {
+                return $this->json(['ok' => false, 'error' => 'Token de seguridad inválido.'], Response::HTTP_BAD_REQUEST);
+            }
+            $this->addFlash('error', 'Token de seguridad inválido.');
+
+            return $redirectUrl ? $this->redirect($redirectUrl) : $this->redirectToRoute('app_business_dashboard');
+        }
+
+        $cardId = $card->getId();
+        $ttlSeconds = self::REDEEM_CODE_TTL_SECONDS;
+
+        $result = $em->wrapInTransaction(static function (EntityManagerInterface $txEm) use ($cardId, $ttlSeconds, $business, $brandThemeService): array {
+            /** @var LoyaltyCard|null $lockedCard */
+            $lockedCard = $txEm->find(LoyaltyCard::class, $cardId, LockMode::PESSIMISTIC_WRITE);
+            if (!$lockedCard) {
+                return ['ok' => false, 'message' => 'Tarjeta no encontrada.'];
+            }
+
+            $required = max(1, $lockedCard->getProgram()?->getRequiredStamps() ?? 1);
+            $current = $lockedCard->getCurrentStamps() ?? 0;
+
+            if ($current < $required) {
+                return [
+                    'ok' => false,
+                    'message' => 'La tarjeta aún no completa los sellos necesarios para canjear el premio.',
+                ];
+            }
+
+            if ($lockedCard->getStatus() !== 'reward_ready') {
+                $lockedCard->setStatus('reward_ready');
+            }
+            if ($lockedCard->getRewardToken() === null) {
+                $lockedCard->setRewardToken(bin2hex(random_bytes(16)));
+            }
+
+            $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            $now = new \DateTimeImmutable();
+            $expiresAt = $now->modify('+' . $ttlSeconds . ' seconds');
+
+            $lockedCard->setRedeemCode($code);
+            $lockedCard->setRedeemCodeExpiresAt($expiresAt);
+
+            $whatsapp = $brandThemeService->buildRedeemCodeWhatsappPayload($business, $lockedCard, $code);
+
+            return [
+                'ok' => true,
+                'expiresAt' => $expiresAt,
+                'whatsapp' => $whatsapp,
+                'rewardToken' => $lockedCard->getRewardToken(),
+            ];
+        });
+
+        if (!$result['ok']) {
+            if ($isJson) {
+                return $this->json(['ok' => false, 'error' => $result['message']], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+            $this->addFlash('error', $result['message']);
+
+            return $redirectUrl ? $this->redirect($redirectUrl) : $this->redirectToRoute('app_business_dashboard');
+        }
+
+        if ($isJson) {
+            /** @var \DateTimeImmutable $expiresAt */
+            $expiresAt = $result['expiresAt'];
+            $whatsapp = $result['whatsapp'];
+
+            return $this->json([
+                'ok' => true,
+                'cardId' => $card->getId(),
+                'rewardToken' => $result['rewardToken'],
+                'expiresAt' => $expiresAt->format(\DateTimeInterface::ATOM),
+                'expiresAtTimestamp' => $expiresAt->getTimestamp(),
+                'expiresAtLabel' => $expiresAt->format('H:i'),
+                'ttlSeconds' => $ttlSeconds,
+                'hasValidPhone' => $whatsapp !== null,
+                'whatsappUrl' => $whatsapp['url'] ?? null,
+                'whatsappPhone' => $whatsapp['phone'] ?? null,
+                'whatsappMessage' => $whatsapp['message'] ?? null,
+            ]);
+        }
+
+        $this->addFlash('success', 'Código de verificación generado (válido por 5 minutos). Envíalo por WhatsApp al cliente y captúralo para completar el canje.');
+
+        return $redirectUrl ? $this->redirect($redirectUrl) : $this->redirectToRoute('app_business_dashboard');
+    }
+
+    /**
      * Canjea la recompensa de una tarjeta completa e invalida inmediatamente su código de premio.
      *
      * Medidas anti-fraude:
      * - Bloqueo pesimista (`LockMode::PESSIMISTIC_WRITE`) dentro de transacción SQL.
      * - Comparación en tiempo constante (`hash_equals`) del `reward_token` enviado contra el activo.
-     * - Al canjear: reinicia `currentStamps = 0`, suma 1 a `redeemedCount`, limpia `rewardToken = null`,
-     *   vuelve `status = 'active'`, actualiza fechas y registra `StampTransaction` (`type = 'redeem'`).
-     *   Cualquier captura o QR viejo con el `rewardToken` anterior quedará rechazado automáticamente.
+     * - Validación obligatoria del código aleatorio de 6 dígitos enviado por WhatsApp al cliente,
+     *   verificando que coincida y que no haya superado su ventana de 5 minutos.
+     * - Al canjear: reinicia `currentStamps = 0`, suma 1 a `redeemedCount`, limpia `rewardToken`
+     *   y `redeemCode`/`redeemCodeExpiresAt`, vuelve `status = 'active'`, actualiza fechas y
+     *   registra `StampTransaction` (`type = 'redeem'`).
      */
     #[Route('/dashboard/card/{id}/redeem', name: 'app_business_card_redeem', methods: ['POST'])]
     public function redeemCard(
@@ -959,9 +1078,10 @@ class BusinessDashboardController extends AbstractController
         }
 
         $submittedRewardToken = trim((string) $request->request->get('reward_token', ''));
+        $submittedRedeemCode = preg_replace('/\s+/', '', (string) $request->request->get('redeem_code', '')) ?? '';
         $cardId = $card->getId();
 
-        $result = $em->wrapInTransaction(static function (EntityManagerInterface $txEm) use ($cardId, $submittedRewardToken): array {
+        $result = $em->wrapInTransaction(static function (EntityManagerInterface $txEm) use ($cardId, $submittedRewardToken, $submittedRedeemCode): array {
             /** @var LoyaltyCard|null $lockedCard */
             $lockedCard = $txEm->find(LoyaltyCard::class, $cardId, LockMode::PESSIMISTIC_WRITE);
             if (!$lockedCard) {
@@ -987,10 +1107,37 @@ class BusinessDashboardController extends AbstractController
             }
 
             $now = new \DateTimeImmutable();
+            $expectedRedeemCode = $lockedCard->getRedeemCode();
+            $redeemCodeExpiresAt = $lockedCard->getRedeemCodeExpiresAt();
+
+            if ($expectedRedeemCode === null || $redeemCodeExpiresAt === null) {
+                return [
+                    'ok' => false,
+                    'message' => 'Primero genera el código aleatorio y envíalo al WhatsApp del cliente para confirmar el canje.',
+                ];
+            }
+
+            if ($redeemCodeExpiresAt <= $now) {
+                $lockedCard->clearRedeemCode();
+
+                return [
+                    'ok' => false,
+                    'message' => 'El código de verificación expiró (validez de 5 minutos). Genera un nuevo código y envíalo por WhatsApp.',
+                ];
+            }
+
+            if ($submittedRedeemCode === '' || !hash_equals($expectedRedeemCode, $submittedRedeemCode)) {
+                return [
+                    'ok' => false,
+                    'message' => 'Código de verificación incorrecto. Confirma el código que recibió el cliente en su WhatsApp.',
+                ];
+            }
+
             $lockedCard->setCurrentStamps(0);
             $lockedCard->setRedeemedCount(($lockedCard->getRedeemedCount() ?? 0) + 1);
             $lockedCard->setStatus('active');
             $lockedCard->setRewardToken(null);
+            $lockedCard->clearRedeemCode();
             $lockedCard->setLastRedeemedAt($now);
             $lockedCard->setLastActivityAt($now);
 
@@ -998,7 +1145,7 @@ class BusinessDashboardController extends AbstractController
             $transaction->setLoyaltyCard($lockedCard);
             $transaction->setStampsDelta(-$required);
             $transaction->setType('redeem');
-            $transaction->setNote('Recompensa canjeada');
+            $transaction->setNote('Recompensa canjeada (código WhatsApp verificado)');
             $transaction->setCreatedAt($now);
 
             $txEm->persist($transaction);
@@ -1006,7 +1153,7 @@ class BusinessDashboardController extends AbstractController
             return [
                 'ok' => true,
                 'message' => sprintf(
-                    'Premio canjeado para %s. El código anterior quedó invalidado y la tarjeta inició un nuevo ciclo.',
+                    'Premio canjeado para %s. El código quedó invalidado y la tarjeta inició un nuevo ciclo.',
                     $lockedCard->getCustomer()?->getName() ?? 'el cliente',
                 ),
             ];

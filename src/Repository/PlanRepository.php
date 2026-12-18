@@ -16,16 +16,6 @@ class PlanRepository extends ServiceEntityRepository
         parent::__construct($registry, Plan::class);
     }
 
-    /** @return Plan[] Planes activos, para el selector al dar de alta/editar un negocio. */
-    public function findActiveOrderedByCost(): array
-    {
-        return $this->createQueryBuilder('p')
-            ->andWhere('p.active = true')
-            ->orderBy('p.monthlyCost', 'ASC')
-            ->getQuery()
-            ->getResult();
-    }
-
     /** @return Plan[] Todos los planes (incluye retirados), para el panel admin. */
     public function findAllOrderedByCost(): array
     {

@@ -4,7 +4,10 @@ namespace App\Controller\Business;
 
 use App\Entity\Business;
 use App\Entity\Customer;
+use App\Entity\LoyaltyCard;
 use App\Repository\LoyaltyCardRepository;
+use App\Repository\StampTransactionRepository;
+use App\Service\CustomerLoyaltyTierService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -36,8 +39,12 @@ class CustomerController extends AbstractController
      * antes de agrupar no ahorraría ninguna consulta extra y complicaría el agrupado.
      */
     #[Route('/dashboard/clientes', name: 'app_business_clients', methods: ['GET'])]
-    public function list(Request $request, LoyaltyCardRepository $cardRepository): Response
-    {
+    public function list(
+        Request $request,
+        LoyaltyCardRepository $cardRepository,
+        StampTransactionRepository $transactionRepository,
+        CustomerLoyaltyTierService $tierService,
+    ): Response {
         /** @var Business $business */
         $business = $this->getUser();
 
@@ -51,9 +58,21 @@ class CustomerController extends AbstractController
         }
 
         $search = trim((string) $request->query->get('q', ''));
-        $cards = $cardRepository->findAllForBusinessWithCustomerAndProgram($business);
+        $tierFilter = (string) $request->query->get('tier', 'all');
+        $allowedTiers = [
+            'all',
+            CustomerLoyaltyTierService::TIER_NEW,
+            CustomerLoyaltyTierService::TIER_FREQUENT,
+            CustomerLoyaltyTierService::TIER_LOYAL,
+        ];
+        if (!in_array($tierFilter, $allowedTiers, true)) {
+            $tierFilter = 'all';
+        }
 
-        /** @var array<int, array{customer: Customer, cardCount: int, programTitles: list<string>}> $byCustomer */
+        $cards = $cardRepository->findAllForBusinessWithCustomerAndProgram($business);
+        $txBoundsByCustomer = $transactionRepository->findActivityBoundsByCustomerForBusiness($business);
+
+        /** @var array<int, array{customer: Customer, cards: list<LoyaltyCard>, cardCount: int, programTitles: list<string>}> $byCustomer */
         $byCustomer = [];
         foreach ($cards as $card) {
             $customer = $card->getCustomer();
@@ -62,30 +81,71 @@ class CustomerController extends AbstractController
             }
             $id = $customer->getId();
             if (!isset($byCustomer[$id])) {
-                $byCustomer[$id] = ['customer' => $customer, 'cardCount' => 0, 'programTitles' => []];
+                $byCustomer[$id] = [
+                    'customer' => $customer,
+                    'cards' => [],
+                    'cardCount' => 0,
+                    'programTitles' => [],
+                ];
             }
+            $byCustomer[$id]['cards'][] = $card;
             $byCustomer[$id]['cardCount']++;
             $byCustomer[$id]['programTitles'][] = (string) $card->getProgram()?->getTitle();
         }
 
+        $rows = [];
+        foreach ($byCustomer as $id => $entry) {
+            $bounds = $txBoundsByCustomer[$id] ?? null;
+            $tier = $tierService->classify(
+                $entry['cards'],
+                $bounds['firstTxAt'] ?? null,
+                $bounds['lastTxAt'] ?? null,
+            );
+            $rows[] = [
+                'customer' => $entry['customer'],
+                'cardCount' => $entry['cardCount'],
+                'programTitles' => $entry['programTitles'],
+                'tier' => $tier,
+            ];
+        }
+
         if ($search !== '') {
             $needle = mb_strtolower($search);
-            $byCustomer = array_filter($byCustomer, static function (array $row) use ($needle): bool {
+            $rows = array_values(array_filter($rows, static function (array $row) use ($needle): bool {
                 $customer = $row['customer'];
                 $haystack = mb_strtolower(
-                    $customer->getName() . ' ' . $customer->getPhone() . ' ' . $customer->getEmail(),
+                    $customer->getName() . ' ' . $customer->getPhone() . ' ' . $customer->getEmail() . ' ' . $row['tier']['label'],
                 );
 
                 return str_contains($haystack, $needle);
-            });
+            }));
+        }
+
+        $tierCounts = [
+            'all' => count($rows),
+            CustomerLoyaltyTierService::TIER_NEW => 0,
+            CustomerLoyaltyTierService::TIER_FREQUENT => 0,
+            CustomerLoyaltyTierService::TIER_LOYAL => 0,
+        ];
+        foreach ($rows as $row) {
+            $tierCounts[$row['tier']['key']]++;
+        }
+
+        if ($tierFilter !== 'all') {
+            $rows = array_values(array_filter(
+                $rows,
+                static fn (array $row): bool => $row['tier']['key'] === $tierFilter,
+            ));
         }
 
         return $this->render('business/customers.html.twig', [
             'business' => $business,
             'tab' => $tab,
-            'rows' => array_values($byCustomer),
+            'rows' => $rows,
             'search' => $search,
-            'totalCount' => count($byCustomer),
+            'tierFilter' => $tierFilter,
+            'tierCounts' => $tierCounts,
+            'totalCount' => count($rows),
         ]);
     }
 
@@ -122,24 +182,52 @@ class CustomerController extends AbstractController
      * tarjeta con ESTE negocio (nunca un cliente ajeno, aunque exista globalmente).
      */
     #[Route('/dashboard/clientes/{id}', name: 'app_business_customer_detail', methods: ['GET'], requirements: ['id' => '\d+'])]
-    public function detail(Customer $customer, LoyaltyCardRepository $cardRepository): Response
-    {
+    public function detail(
+        Customer $customer,
+        LoyaltyCardRepository $cardRepository,
+        StampTransactionRepository $transactionRepository,
+        CustomerLoyaltyTierService $tierService,
+        EntityManagerInterface $em,
+    ): Response {
         /** @var Business $business */
         $business = $this->getUser();
 
-        $cards = array_filter(
+        $cards = array_values(array_filter(
             $cardRepository->findBy(['customer' => $customer], ['id' => 'DESC']),
             static fn ($card) => $card->getBusiness()?->getId() === $business->getId(),
-        );
+        ));
 
         if ($cards === []) {
             throw $this->createNotFoundException('Ese cliente no tiene tarjetas en este negocio.');
         }
 
+        $healed = false;
+        foreach ($cards as $card) {
+            $required = max(1, $card->getProgram()?->getRequiredStamps() ?? 1);
+            if (($card->getCurrentStamps() ?? 0) >= $required && ($card->getRewardToken() === null || $card->getStatus() !== 'reward_ready')) {
+                $card->setStatus('reward_ready');
+                if ($card->getRewardToken() === null) {
+                    $card->setRewardToken(bin2hex(random_bytes(16)));
+                }
+                $healed = true;
+            }
+        }
+        if ($healed) {
+            $em->flush();
+        }
+
+        $bounds = $transactionRepository->findActivityBoundsForBusinessAndCustomer($business, $customer);
+        $tier = $tierService->classify(
+            $cards,
+            $bounds['firstTxAt'] ?? null,
+            $bounds['lastTxAt'] ?? null,
+        );
+
         return $this->render('business/customer_detail.html.twig', [
             'business' => $business,
             'customer' => $customer,
-            'cards' => array_values($cards),
+            'cards' => $cards,
+            'tier' => $tier,
         ]);
     }
 }

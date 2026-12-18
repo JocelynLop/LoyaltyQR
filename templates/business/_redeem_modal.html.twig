@@ -1,0 +1,95 @@
+{#
+    Modal reutilizable de verificación de canje por WhatsApp (validez 5 minutos).
+    Se incluye en `dashboard.html.twig` y `customer_detail.html.twig` y se controla desde
+    `public/js/redeem-verification.js` mediante botones `.js-open-redeem-modal`.
+    Vive fuera de `#dashCardsLiveContainer` para que el polling "En vivo" nunca borre el
+    código que el empleado está capturando.
+#}
+<div class="redeem-modal is-hidden" id="redeemVerifyModal" role="dialog" aria-modal="true" aria-labelledby="redeemModalTitle">
+    <div class="redeem-modal-backdrop" data-close-redeem-modal></div>
+    <div class="redeem-modal-dialog js-redeem-widget" id="redeemModalWidget">
+        <div class="redeem-modal-head">
+            <div>
+                <span class="redeem-modal-eyebrow">Verificación por WhatsApp · 5 minutos</span>
+                <h2 class="redeem-modal-title lq-font-display" id="redeemModalTitle">Canjear premio</h2>
+            </div>
+            <button type="button" class="redeem-modal-close" data-close-redeem-modal aria-label="Cerrar">×</button>
+        </div>
+
+        <div class="redeem-modal-summary">
+            <div class="redeem-summary-row">
+                <span>Cliente</span>
+                <strong data-redeem-customer>—</strong>
+            </div>
+            <div class="redeem-summary-row">
+                <span>WhatsApp registrado</span>
+                <strong data-redeem-phone>—</strong>
+            </div>
+            <div class="redeem-summary-row">
+                <span>Premio</span>
+                <strong data-redeem-reward>—</strong>
+            </div>
+        </div>
+
+        <div class="redeem-step-box">
+            <div class="redeem-step-head">
+                <span class="redeem-step-badge">Paso 1</span>
+                <strong>Generar y enviar código al WhatsApp del cliente</strong>
+            </div>
+            <p class="redeem-step-desc">
+                Genera un código aleatorio de 6 dígitos (válido por 5 minutos) y envíalo al WhatsApp registrado del cliente para confirmar que es el titular.
+            </p>
+            <div class="redeem-step-actions">
+                <button
+                    type="button"
+                    class="dash-btn dash-btn--whatsapp js-generate-redeem-code"
+                    data-generate-url=""
+                    data-csrf-token=""
+                >
+                    Generar código y enviar por WhatsApp
+                </button>
+                <a
+                    href="#"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="dash-btn dash-btn--ghost js-redeem-wa-link is-hidden"
+                >
+                    Abrir WhatsApp nuevamente
+                </a>
+            </div>
+            <div class="redeem-status-line js-redeem-status is-hidden" role="status"></div>
+            <div class="redeem-error-line js-redeem-error is-hidden" role="alert"></div>
+        </div>
+
+        <form method="post" action="" class="redeem-step-box js-redeem-confirm-form">
+            <div class="redeem-step-head">
+                <span class="redeem-step-badge">Paso 2</span>
+                <strong>Confirmar código recibido por el cliente</strong>
+            </div>
+            <input type="hidden" name="_token" value="" class="js-redeem-csrf">
+            <input type="hidden" name="reward_token" value="" class="js-redeem-reward-token">
+            <input type="hidden" name="redirect_to" value="" class="js-redeem-redirect-to">
+
+            <div class="dash-field">
+                <label for="redeemModalCodeInput" class="dash-label">Código de 6 dígitos</label>
+                <input
+                    type="text"
+                    id="redeemModalCodeInput"
+                    name="redeem_code"
+                    inputmode="numeric"
+                    pattern="[0-9]{6}"
+                    maxlength="6"
+                    autocomplete="one-time-code"
+                    required
+                    placeholder="Ej. 482915"
+                    class="dash-input redeem-code-input js-redeem-code-input"
+                >
+            </div>
+
+            <div class="redeem-modal-foot">
+                <button type="button" class="dash-btn dash-btn--ghost" data-close-redeem-modal>Cancelar</button>
+                <button type="submit" class="dash-btn dash-btn--success">Confirmar y canjear premio</button>
+            </div>
+        </form>
+    </div>
+</div>

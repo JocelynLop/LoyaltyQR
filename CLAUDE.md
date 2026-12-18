@@ -11,7 +11,7 @@ Sistema web de **tarjetas digitales de lealtad por sellos y códigos QR**, con a
 ## Documentación técnica del repo
 `docs/DOCUMENTACION.md` tiene el detalle profundo de arquitectura, modelo de datos (ER), mapa de rutas y flujos paso a paso — léelo antes de tocar entidades, migraciones o seguridad.
 
-⚠️ **Puede estar desactualizado.** Se generó el 2026-12-05 pero varias sesiones de trabajo reales ocurrieron antes y después de esa foto (rate limiting, recuperación de contraseña, edición/archivado de programas, búsqueda y paginación, suite de tests, login unificado, accesibilidad, rediseño visual de escritorio). **La fuente de verdad del estado real y los pendientes es el vault** (`estado-actual.md`), no la sección 8/9 de ese documento. Si cambias algo de arquitectura o modelo de datos, actualiza también `docs/DOCUMENTACION.md`.
+Se actualizó por última vez el **2026-12-17** (incluye panel admin, planes/pagos, acceso directo de clientes, canje con código WhatsApp de 5 min, clasificación Nuevo/Frecuente/Leal, PWA, analíticas y limpieza de código legado). Si cambias algo de arquitectura o modelo de datos, actualiza también `docs/DOCUMENTACION.md` y el vault (`estado-actual.md`).
 
 ---
 

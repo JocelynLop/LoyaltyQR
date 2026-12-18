@@ -1,43 +1,46 @@
 # Loyalty QR
 
-Sistema web de **tarjetas digitales de lealtad por sellos y códigos QR** diseñado bajo una arquitectura **multi-negocio**. Permite que comercios locales (cafeterías, estéticas, restaurantes, tiendas, etc.) creen programas de recompensas personalizados, entreguen tarjetas digitales a sus clientes sin que estos tengan que instalar aplicaciones (con un banner para "Agregar a pantalla de inicio" como alternativa a Wallet), registren sellos de forma segura, canjeen premios con protección anti-fraude y reactiven clientes inactivos mediante WhatsApp. Un panel de administración (`/admin`) gestiona de forma centralizada el alta de negocios, sus planes de suscripción y la aprobación de pagos manuales.
+Sistema web de **tarjetas digitales de lealtad por sellos y códigos QR** diseñado bajo una arquitectura **multi-negocio**. Permite que comercios locales (cafeterías, estéticas, restaurantes, tiendas, etc.) creen programas de recompensas personalizados, entreguen tarjetas digitales a sus clientes sin que estos tengan que instalar aplicaciones (con un banner para "Agregar a pantalla de inicio" como alternativa a Wallet), registren sellos de forma segura, canjeen premios con doble protección anti-fraude (token de premio + código aleatorio de 6 dígitos enviado por WhatsApp con validez de 5 minutos), clasifiquen automáticamente a sus clientes por antigüedad real (`Nuevo`, `Frecuente`, `Leal`) y reactiven clientes inactivos mediante WhatsApp. Un panel de administración (`/admin`) gestiona de forma centralizada el alta de negocios, sus planes de suscripción y la aprobación de pagos manuales.
 
-> Para el detalle completo de arquitectura, modelo de datos, rutas y flujos paso a paso consulta **[docs/DOCUMENTACION.md](docs/DOCUMENTACION.md)**. Ese documento puede estar desatrasado respecto al código — si lo está, este README y el historial de Git (`git log`) son la fuente más confiable del estado actual.
+> Para el detalle completo de arquitectura, modelo de datos (ER), mapa de rutas, flujos paso a paso y lista priorizada de pendientes consulta **[docs/DOCUMENTACION.md](docs/DOCUMENTACION.md)** (actualizado al 17 de diciembre de 2026).
 
 ---
 
 ## Funcionalidades principales
 
 ### Para negocios (`/dashboard/*`)
-- **Login unificado** (`/`): un solo formulario de acceso para negocios y clientes (detecta cuál es por el identificador usado), con CSRF, rate limiting y recuperación de contraseña. El negocio tiene contraseña propia; el cliente ya no la necesita (ver más abajo).
-- **Cuenta y seguridad del negocio** (`/dashboard/cuenta`): datos de la cuenta, cambio de contraseña con ícono de mostrar/ocultar y validación en vivo de reglas (longitud, dígito), y pestaña separada de **suscripción** (plan activo, límites, subir comprobante de pago).
-- **Panel con pestañas de primer nivel**: "Resumen" (KPIs en vivo cada 3.5 s vía `/dashboard/live-data`), **"Programas"** (`/dashboard/programas`, creación/edición/archivado, QR grande descargable en PNG) y **"Clientes"** (`/dashboard/clientes`, lista de clientes del negocio, ficha individual, configuración de qué datos pedir al registrar, y acceso a "Analíticas").
-- **Analíticas de clientes** (dentro de "Clientes"): KPIs históricos y series diarias (altas, sellos, canjes) por periodo de 30/90/365 días, con gráficas Chart.js (vendorizado, sin CDN).
+- **Login de negocios** (`/login`) y acceso unificado desde `/`: acceso por usuario y contraseña con CSRF, rate limiting, configuración autónoma en primer ingreso (`/negocio/configurar`) y recuperación mediante clave propia de 4 caracteres (`/negocio/recuperar`).
+- **Cuenta y seguridad del negocio** (`/dashboard/cuenta`): datos de la cuenta, cambio de usuario/contraseña/clave con ícono de mostrar/ocultar y validación en vivo de reglas (longitud, dígito), y pestaña separada de **suscripción** (plan activo, límites, subir comprobante de pago).
+- **Panel con pestañas de primer nivel**: "Resumen" (KPIs y tabla operativa en vivo cada 3.5 s vía `/dashboard/live-data`), **"Programas"** (`/dashboard/programas`, creación/edición/archivado, regla 1 sello/día y QR grande descargable en PNG) y **"Clientes"** (`/dashboard/clientes`, cartera del negocio, ficha individual, configuración de datos de registro y acceso a "Gráficas").
+- **Clasificación automática de clientes por negocio (`Nuevo` / `Frecuente` / `Leal`)**: calcula el tiempo real que cada cliente lleva asistiendo a **ese negocio** (desde su primera tarjeta/movimiento hasta su última actividad, evitando clasificar falsamente como leal a quien nunca regresó):
+  - **Nuevo**: menos de 1 mes asistiendo.
+  - **Frecuente**: 1 a 2 meses asistiendo.
+  - **Leal**: 3 o más meses asistiendo.
+  Incluye filtros por categoría con contadores y buscador en `/dashboard/clientes`, además del badge en `/dashboard/clientes/{id}`.
+- **Analíticas de clientes** (`/dashboard/analiticas`, dentro de "Clientes"): KPIs históricos y series diarias (altas, sellos, canjes) por periodo de 30/90/365 días, con gráficas Chart.js (vendorizado, sin CDN).
 - **Códigos QR automáticos y descargables**: cada programa genera un QR SVG en el dashboard y una descarga PNG de alta resolución (`/program/{id}/qr/download`), resolviendo automáticamente la URL pública cuando se usa un túnel HTTPS (Cloudflare Tunnel, ngrok) o dominio real.
-- **Escáner QR y modo negocio** (`/dashboard/escanear` y barra rápida en `/tarjeta/{cardToken}`): lectura desde la cámara (`BarcodeDetector`), búsqueda por URL/token/correo/teléfono, suma de `+1 Sello` y canje de recompensas con bloqueo pesimista (`PESSIMISTIC_WRITE`) y tokens de premio de un solo uso.
-- **Historial de movimientos** (`/dashboard/movimientos`): filtros por día, mes o historial completo, por tipo (`earn`/`redeem`) y por programa.
-- **Vinculación de clientes sin correo** (`/dashboard/vincular-cliente`): genera en mostrador un código de 6 dígitos para que un cliente que solo dejó WhatsApp pueda vincular un nuevo dispositivo.
-- **Reactivación de clientes inactivos por WhatsApp** (`/dashboard/inactivos`): detecta tarjetas sin actividad (7 a 90 días o personalizado), genera enlaces `wa.me` con plantilla e interpolación de variables (`{cliente}`, `{negocio}`, `{programa}`, `{sellos}`, `{meta}`, `{faltan}`, `{premio}`).
-- **Personalización visual con vista previa en vivo y autoguardado** (`/dashboard/personalizacion`): logotipo, imagen de portada, colores de marca, paletas predefinidas, estilos de tarjeta, íconos de sello, formas de casilla y subtítulo — la vista previa refleja de inmediato cada cambio (ya no es una versión "mini" distinta de la tarjeta real), los cambios se guardan por AJAX sin botón "Guardar", y el color de texto sobre el color de marca se ajusta automáticamente por contraste (fórmula YIQ) para que un color de marca claro no deje texto invisible.
-- **PWA propia por negocio**: cada negocio tiene su propio manifest (nombre, color) y su propio ícono generado con GD (logotipo centrado o iniciales), para que "Agregar a pantalla de inicio" instale un ícono con SU marca, no uno genérico.
+- **Escáner QR, barra Modo negocio y canje verificado por WhatsApp (5 minutos)** (`/dashboard/escanear`, Resumen, Ficha de cliente y `/tarjeta/{cardToken}`): lectura desde cámara (`BarcodeDetector`), búsqueda por URL/token/correo/teléfono, suma de `+1 Sello` y **canje de recompensas** protegido con bloqueo pesimista (`PESSIMISTIC_WRITE`), `reward_token` de un solo uso y **código aleatorio de 6 dígitos enviado al WhatsApp registrado del cliente (`POST /dashboard/card/{id}/redeem-code`, validez 5 minutos con contador en vivo)**.
+- **Historial de movimientos** (`/dashboard/movimientos`): filtros por día, mes o historial completo, por tipo (`earn`/`redeem`), programa y búsqueda.
+- **Reactivación de clientes inactivos por WhatsApp** (`/dashboard/inactivos`): detecta tarjetas sin actividad (1 a 365 días, atajos de 7 a 90), genera enlaces `wa.me` con plantilla e interpolación de variables (`{cliente}`, `{negocio}`, `{programa}`, `{sellos}`, `{meta}`, `{faltan}`, `{premio}`) y registra envíos.
+- **Personalización visual con vista previa fiel, contraste automático y autoguardado** (`/dashboard/personalizacion`): logotipo, foto de portada (estilo `photo`), colores de marca, paletas predefinidas, 6 estilos de tarjeta, 10 íconos de sello, 4 formas de casilla y subtítulo; guarda por AJAX y calcula automáticamente el color de texto legible sobre el color de marca (fórmula YIQ).
+- **PWA propia por negocio**: cada negocio tiene su propio manifest (nombre, color) y su propio ícono generado con GD (logotipo centrado o iniciales), para que "Agregar a pantalla de inicio" instale un ícono con SU marca.
 
 ### Para clientes finales (identidad sin contraseña)
-- **Alta rápida escaneando el QR del negocio** (`/p/{token}`): registro con nombre y los datos que el negocio pida (teléfono y/o correo), sin contraseña que crear ni recordar.
-- **Acceso por dispositivo recordado**: cookie de "dispositivo recordado" (selector + validador, 180 días) para el día a día, sin pedir nada más.
-- **Cambio de dispositivo por enlace mágico** (`/acceso`): enlace enviado por correo, válido 15 minutos.
-- **Vinculación por código** (`/acceso/vincular`): para clientes que solo dejaron WhatsApp, usando el código de 6 dígitos que el negocio genera en mostrador.
-- **Tarjeta digital personalizada** (`/tarjeta/{cardToken}`): branding del comercio, progreso visual de sellos, QR propio (token de un solo uso `?r=...` al completar la meta) e historial de movimientos recientes, con banner de instalación a pantalla de inicio (Android: `beforeinstallprompt`; iOS: instructivo de "Compartir → Agregar a inicio", sin instalación programática).
-- **Portal unificado "Mis negocios y tarjetas"** (`/mi-tarjeta`): todos los comercios donde el cliente está registrado, agrupados con sus tarjetas y premios listos, con estricto aislamiento de datos entre negocios.
-- **Modo oscuro** global, con mismo sistema de tokens de diseño (`--lq-*`) y toggle persistente en toda la app (incluido el portal de cliente).
+- **Alta rápida escaneando el QR del negocio** (`/p/{token}`): registro con nombre, teléfono/WhatsApp y los datos opcionales que el negocio solicite (correo, sexo, cumpleaños), sin contraseña que crear ni recordar.
+- **Acceso por dispositivo recordado**: cookie `lq_customer_device` (`selector:validator`, 180 días) que autentica en silencio en visitas posteriores y se revoca en BD al cerrar sesión.
+- **Acceso directo desde cualquier dispositivo** (`/acceso`): el cliente ingresa su **nombre completo** y su **correo electrónico o teléfono** registrado (sin enlaces por correo ni vinculación manual en mostrador) para entrar de inmediato a sus tarjetas. La seguridad en el cobro de premios recae en el código de 6 dígitos de 5 minutos enviado por WhatsApp al titular.
+- **Tarjeta digital personalizada** (`/tarjeta/{cardToken}`): branding del comercio, progreso visual de sellos, QR propio (token de un solo uso `?r=...` al completar la meta), últimos 5 movimientos + historial paginado (`/tarjeta/{cardToken}/historial`) y banner de instalación a pantalla de inicio (Android: `beforeinstallprompt`; iOS: instructivo de *Compartir → Agregar a inicio*).
+- **Portal unificado "Mis negocios y tarjetas"** (`/mi-tarjeta`): todos los comercios donde el cliente está registrado, agrupados con sus tarjetas y premios listos, conservando aislamiento estricto de datos entre negocios.
+- **Modo oscuro** global con tokens `--lq-*` compartidos y toggle persistente en toda la app.
 
 ### Panel de administración (`/admin/*`)
-- **Alta y gestión de negocios** (`AdminBusinessController`): crea negocios con enlace de activación de contraseña (registro público cerrado), edita datos, suspende/reactiva con modal de confirmación (motivo opcional).
-- **Planes de suscripción** (`AdminPlanController`): define planes con costo mensual y límites de programas/clientes, asignables por negocio.
-- **Pagos manuales** (`SubscriptionController` en admin y negocio): el negocio sube su comprobante desde `/dashboard/cuenta`; el admin lo aprueba o rechaza desde `/admin/suscripciones`.
+- **Alta y gestión de negocios** (`AdminBusinessController`): crea negocios con `username` (sin fijar ni conocer su contraseña; registro público cerrado), edita datos, suspende/reactiva con modal de confirmación (motivo opcional), reinicia acceso o elimina negocios.
+- **Planes de suscripción** (`AdminPlanController`): define planes con costo mensual y límites de programas/clientes, asignables por negocio (retiro lógico con `active=false`).
+- **Pagos manuales** (`SubscriptionController`): el negocio sube su comprobante desde `/dashboard/cuenta`; el admin lo aprueba o rechaza desde `/admin/suscripciones` y edita los datos bancarios en `/admin/datos-de-pago`.
 - **Cuenta y seguridad de admin propias** (`AdminAccountController`/`AdminSecurityController`), con su propio firewall (`AdminAuthenticator`), separado del de negocios/clientes.
 
 ### Páginas legales
-- `/terminos` y `/privacidad` (`LegalController`), enlazadas desde el pie del portal de cliente y desde `/dashboard/cuenta`.
+- `/terminos` y `/privacidad` (`LegalController`), enlazadas desde el pie del portal de cliente y desde `/dashboard/cuenta`. *(Pendiente sustituir el correo de contacto placeholder antes de producción).*
 
 ---
 
@@ -47,21 +50,21 @@ Sistema web de **tarjetas digitales de lealtad por sellos y códigos QR** diseñ
 | --- | --- |
 | Lenguaje | PHP >= 8.2 (probado en PHP 8.2.12 / XAMPP Windows) |
 | Framework | Symfony 7.4 |
-| ORM y Migraciones | Doctrine ORM 3.8 + Doctrine Migrations 3.7 |
+| ORM y Migraciones | Doctrine ORM 3.8 + Doctrine Migrations 3.7 (13 migraciones) |
 | Base de datos | MariaDB 10.4 / MySQL (`utf8mb4`) |
 | Generación QR | `chillerlan/php-qrcode` ^6.0 (SVG Data URI y PNG vía GD) |
 | Gráficas | Chart.js 4.4.9 (vendorizado en `public/js/vendor/`, sin CDN) |
 | Plantillas | Twig 3 + extensión propia `BrandExtension` |
 | Frontend | HTML5, CSS3 nativo con variables `--lq-*` (incluye modo oscuro) y Vanilla JS (ES6+) |
 | PWA | Manifest e ícono generados por negocio, service worker, banner de instalación propio |
-| Pruebas | PHPUnit 11.5 |
+| Pruebas | PHPUnit 11.5 (`78 tests, 402 assertions`) |
 
 ---
 
 ## Instalación y puesta en marcha (entorno local XAMPP)
 
 ### 1. Requisitos previos
-- PHP 8.2+ con extensiones `pdo_mysql`, `gd`, `mbstring`, `ctype`, `iconv`. **La extensión `gd` debe estar habilitada** en `php.ini` — sin ella fallan silenciosamente la descarga de QR en PNG y la generación de íconos PWA.
+- PHP 8.2+ con extensiones `pdo_mysql`, `gd`, `mbstring`, `ctype`, `iconv`. **La extensión `gd` debe estar habilitada** en `php.ini` — sin ella fallan la descarga de QR en PNG y la generación de íconos PWA.
 - MariaDB / MySQL activo (por ejemplo desde XAMPP Control Panel).
 - Composer (el proyecto incluye `composer.phar` en la raíz si no lo tienes global).
 
@@ -102,7 +105,13 @@ symfony server:start -d
 > `config/packages/framework.yaml` ya confía en proxies locales (`trusted_proxies: '127.0.0.1,REMOTE_ADDR'`) y `PublicUrlSubscriber` guarda automáticamente el último origen público en `var/share/public_base_url.txt`. Si abres el proyecto una vez desde un túnel HTTPS (ej. `cloudflared tunnel --url http://127.0.0.1:8000`), todos los QR generados y la PWA apuntarán automáticamente a esa URL pública. Esto también es necesario para probar el banner de instalación a pantalla de inicio, que requiere HTTPS.
 
 ### 6. Dar de alta el primer administrador
-El registro público de negocios está cerrado: los negocios se dan de alta desde `/admin` y reciben un enlace de activación de contraseña. Para crear el primer `AdminUser` (acceso a `/admin/login`) revisa `docs/DOCUMENTACION.md` o usa la consola de Doctrine/Symfony según el estado de tus migraciones.
+El registro público de negocios está cerrado: los negocios se dan de alta desde `/admin`. Para crear el primer `AdminUser` (o restablecer su contraseña) ejecuta:
+
+```bash
+php bin/console app:admin:create
+```
+
+Si dejas la contraseña vacía al crearlo, el administrador podrá fijarla él mismo en `/admin/configurar-password` en su primer ingreso.
 
 ### 7. Ejecutar pruebas
 ```bash
@@ -115,40 +124,42 @@ php vendor/bin/phpunit
 
 ```text
 LoyaltyQR/
-├── config/                        # Configuración Symfony (security, framework, doctrine, routes, services)
+├── config/                        # Configuración Symfony (security, framework, rate_limiter, doctrine, routes, services)
 ├── docs/
-│   └── DOCUMENTACION.md           # Documentación técnica (puede estar desatrasada, ver nota arriba)
-├── migrations/                    # Migraciones Doctrine (esquema evolutivo)
+│   └── DOCUMENTACION.md           # Documentación técnica completa, estado actual y hoja de ruta (al día)
+├── migrations/                    # 13 migraciones Doctrine (esquema completo hasta Version20261217190000)
 ├── public/
-│   ├── css/                       # app-base (fundamentos compartidos: modal, pestañas, tema, íconos de contraseña, banner PWA), admin, analytics, customer-portal, dashboard, legal, login, program-new, register
-│   ├── js/                        # app-base.js (modal/pestañas/validación de contraseña compartidos), analytics, customer-portal, dashboard, login, program-new, register, vendor/chart.umd.min.js
-│   └── uploads/{logos,covers,payment_proofs}/  # Archivos subidos por negocios (logotipos, portadas, comprobantes de pago) — ignorados por Git salvo `.gitkeep`
+│   ├── css/                       # app-base, admin, analytics, customer-portal, dashboard, legal, login, program-new
+│   ├── js/                        # app-base, analytics, customer-portal, dashboard, login, program-new, redeem-verification, vendor/chart.umd.min.js
+│   └── uploads/{logos,covers,payment_proofs}/  # Subidas de negocios — ignorados por Git salvo `.gitkeep`
 ├── src/
+│   ├── Command/                   # CreateAdminCommand (`app:admin:create`)
 │   ├── Controller/
 │   │   ├── Admin/                 # AdminAccountController, AdminBusinessController, AdminPlanController, AdminSecurityController, SubscriptionController
-│   │   └── Business/              # AnalyticsController, BusinessAccountController, BusinessSecurityController, CustomerController, CustomerLinkController
+│   │   └── Business/              # AnalyticsController, BusinessAccountController, BusinessSecurityController, CustomerController, CustomerLinkController (legado)
 │   │   # + HomeController, SecurityController, RegistrationController, BusinessDashboardController, RewardProgramController,
-│   │   #   CustomerAuthController, CustomerPortalController, LegalController, PwaController (nivel raíz de Controller/)
-│   ├── Entity/                    # AdminUser, Business, Customer, CustomerDevice, CustomerLinkRequest, CustomerMagicLink, LoyaltyCard, PaymentSettings, Plan, RewardProgram, StampTransaction
+│   │   #   CustomerAuthController, CustomerPortalController, LegalController, PwaController
+│   ├── Entity/                    # AdminUser, Business, Customer, CustomerDevice, LoyaltyCard, PaymentSettings, Plan, RewardProgram, StampTransaction
 │   ├── EventSubscriber/           # BusinessAccessSubscriber, CustomerLogoutSubscriber, PublicUrlSubscriber
-│   ├── Form/                      # AdminBusinessType, RegistrationFormType
-│   ├── Repository/                # Un repositorio especializado por entidad
-│   ├── Security/                  # AdminAuthenticator, BusinessAuthenticator, BusinessUserChecker, CustomerDeviceAuthenticator (+ excepciones de "contraseña no establecida")
-│   ├── Service/                   # AccountMailerService, BrandThemeService, CustomerDeviceService, PublicUrlService, PwaIconService, QrCodeService
-│   ├── Twig/                      # BrandExtension (lq_stamp_icon_svg, lq_brand_catalog, lq_on_brand_color)
-│   └── Kernel.php                 # Configuración de zona horaria (America/Mexico_City)
-├── templates/                     # admin/, business/, customer/, emails/, legal/, program/, registration/, security/, + compartidas en la raíz (base, _theme_toggle, _back_link, _pw_toggle_icons)
+│   ├── Form/                      # AdminBusinessType
+│   ├── Repository/                # Un repositorio especializado por entidad (9 repositorios)
+│   ├── Security/                  # AdminAuthenticator, BusinessAuthenticator, BusinessUserChecker, CustomerDeviceAuthenticator (+ excepciones PasswordNotSet)
+│   ├── Service/                   # BrandThemeService, CustomerDeviceService, CustomerLoyaltyTierService, PublicUrlService, PwaIconService, QrCodeService
+│   ├── Twig/                      # BrandExtension (`lq_stamp_icon_svg`, `lq_brand_catalog`, `lq_on_brand_color`)
+│   └── Kernel.php                 # Zona horaria (`America/Mexico_City`)
+├── templates/                     # admin/, business/ (incl. `_redeem_modal`), customer/, legal/, program/, security/, + compartidas en raíz
 └── tests/
-    ├── Functional/                 # AdminPanelTest, AdminSubscriptionTest, BusinessAnalyticsTest, BusinessClientsAndProgramsTest, BusinessCustomizationTest, CriticalFlowsTest, CustomerAccessTest, LegalPagesTest, PwaPersonalizationTest, UnifiedLoginTest
-    └── Unit/BrandThemeServiceTest.php
+    ├── Functional/                # AdminPanelTest, AdminSubscriptionTest, BusinessAnalyticsTest, BusinessClientsAndProgramsTest, BusinessCustomizationTest, CriticalFlowsTest, CustomerAccessTest, LegalPagesTest, PwaPersonalizationTest, UnifiedLoginTest
+    └── Unit/                      # BrandThemeServiceTest, CustomerLoyaltyTierServiceTest
 ```
 
 ---
 
 ## Notas para quien se incorpore al proyecto
 
-- **No existe contraseña de cliente**: si ves `/acceso`, `/acceso/vincular` o "dispositivo recordado", es el sistema de identidad passwordless — no un login tradicional a medio hacer.
-- **Dos firewalls separados**: `AdminAuthenticator` (panel `/admin`) y `BusinessAuthenticator` (negocios) son independientes a propósito; no comparten lógica de validación de contraseña aunque se parezca.
-- **`--lq-ui-accent` vs `--lq-brand-color`**: el acento de la interfaz propia del panel de negocio y el color de marca de la tarjeta del cliente son variables CSS separadas a propósito, para que el color de marca de un negocio no rompa el contraste del panel.
-- **El banner de instalación a pantalla de inicio** no tiene cobertura de test automatizado: `beforeinstallprompt` no se puede disparar desde PHPUnit/WebTestCase; se verifica manualmente contra un túnel HTTPS.
-- Para el historial de decisiones de diseño, pendientes conocidos y el detalle sesión a sesión del desarrollo, el vault de Obsidian del proyecto (fuera de este repo) es la fuente más completa — si no tienes acceso a él, el `git log` y los mensajes de commit (Conventional Commits) son la siguiente mejor fuente.
+- **No existe contraseña de cliente**: `/acceso` valida nombre completo + correo o teléfono y emite la cookie `lq_customer_device` (180 días). Las rutas `/acceso/confirmar/{token}`, `/acceso/vincular` y `/dashboard/vincular-cliente` se conservan solo como redirecciones legadas.
+- **Doble verificación al canjear premios**: todo canje requiere `reward_token` válido y un código aleatorio de 6 dígitos enviado al WhatsApp del cliente (`POST /dashboard/card/{id}/redeem-code`, validez de 5 minutos).
+- **Dos firewalls separados**: `AdminAuthenticator` (`/admin`) y `BusinessAuthenticator` + `CustomerDeviceAuthenticator` (`main`) son independientes a propósito.
+- **`--lq-ui-accent` vs `--lq-brand-color`**: el acento de la interfaz propia del panel de negocio y el color de marca de la tarjeta del cliente están separados para que el color de marca no rompa el contraste del panel.
+- **El banner de instalación a pantalla de inicio** no tiene cobertura automatizada (`beforeinstallprompt` no se dispara en PHPUnit/WebTestCase); se verifica manualmente en un túnel HTTPS.
+- Consulta la sección 9 de **[docs/DOCUMENTACION.md](docs/DOCUMENTACION.md)** para el listado actualizado de pendientes y hoja de ruta antes de producción.

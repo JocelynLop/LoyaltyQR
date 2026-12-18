@@ -11,7 +11,7 @@
 {% block title %}Escanear QR — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261216">
 {% endblock %}
 
 {% block body %}
@@ -102,7 +102,7 @@
                     <div class="scan-result-card">
                         <div class="scan-result-row">
                             <span class="dash-stat-label">Cliente</span>
-                            <strong>{{ card.customer.name }} ({{ card.customer.email }})</strong>
+                            <strong>{{ card.customer.name }}{% if card.customer.phone %} · {{ card.customer.phone }}{% endif %}{% if card.customer.email %} ({{ card.customer.email }}){% endif %}</strong>
                         </div>
                         <div class="scan-result-row">
                             <span class="dash-stat-label">Programa</span>
@@ -118,38 +118,92 @@
                         </div>
                     </div>
 
-                    <div class="scan-result-actions">
-                        {% if scanStatus and scanStatus.type == 'already_claimed' %}
+                    {% if scanStatus and scanStatus.type == 'already_claimed' %}
+                        <div class="scan-result-actions">
                             <span class="dash-pill dash-pill--blocked">
                                 Premio ya cobrado — No se puede volver a canjear
                             </span>
-                        {% elseif isReady %}
-                            <form method="post" action="{{ path('app_business_card_redeem', {id: card.id}) }}" class="dash-inline-form">
-                                <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
-                                <input type="hidden" name="reward_token" value="{{ card.rewardToken }}">
-                                <input type="hidden" name="redirect_to" value="{{ currentScanRedirect }}">
-                                <button type="submit" class="dash-btn dash-btn--success">
-                                    Cobrar / Canjear premio
+                            <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" target="_blank" class="dash-btn dash-btn--ghost">
+                                Abrir tarjeta
+                            </a>
+                        </div>
+                    {% elseif isReady %}
+                        <div
+                            class="scan-redeem-box js-redeem-widget"
+                            data-active-expires-ts="{{ card.hasActiveRedeemCode ? card.redeemCodeExpiresAt.timestamp : 0 }}"
+                        >
+                            <div class="redeem-step-head">
+                                <span class="redeem-step-badge">Verificación · 5 min</span>
+                                <strong>Enviar código aleatorio por WhatsApp para canjear</strong>
+                            </div>
+                            <div class="redeem-step-actions">
+                                <button
+                                    type="button"
+                                    class="dash-btn dash-btn--whatsapp js-generate-redeem-code"
+                                    data-generate-url="{{ path('app_business_card_redeem_code', {id: card.id}) }}"
+                                    data-csrf-token="{{ csrf_token('card_action_' ~ card.id) }}"
+                                >
+                                    Generar código y enviar por WhatsApp
                                 </button>
-                            </form>
-                        {% elseif stampedToday %}
-                            <span class="dash-pill dash-pill--blocked">
-                                Límite diario alcanzado (1 sello por día)
-                            </span>
-                        {% else %}
-                            <form method="post" action="{{ path('app_business_card_stamp', {id: card.id}) }}" class="dash-inline-form">
-                                <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
-                                <input type="hidden" name="redirect_to" value="{{ path('app_business_scan', {code: card.cardToken}) }}">
-                                <button type="submit" class="dash-btn dash-btn--primary">
-                                    +1 Sello
-                                </button>
-                            </form>
-                        {% endif %}
+                                <a
+                                    href="#"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="dash-btn dash-btn--ghost js-redeem-wa-link is-hidden"
+                                >
+                                    Abrir WhatsApp nuevamente
+                                </a>
+                            </div>
+                            <div class="redeem-status-line js-redeem-status is-hidden" role="status"></div>
+                            <div class="redeem-error-line js-redeem-error is-hidden" role="alert"></div>
 
-                        <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" target="_blank" class="dash-btn dash-btn--ghost">
-                            Abrir tarjeta
-                        </a>
-                    </div>
+                            <form method="post" action="{{ path('app_business_card_redeem', {id: card.id}) }}" class="scan-redeem-form">
+                                <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
+                                <input type="hidden" name="reward_token" value="{{ card.rewardToken }}" class="js-redeem-reward-token">
+                                <input type="hidden" name="redirect_to" value="{{ currentScanRedirect }}">
+                                <input
+                                    type="text"
+                                    name="redeem_code"
+                                    inputmode="numeric"
+                                    pattern="[0-9]{6}"
+                                    maxlength="6"
+                                    autocomplete="one-time-code"
+                                    required
+                                    placeholder="Código de 6 dígitos"
+                                    class="dash-input redeem-code-input js-redeem-code-input"
+                                >
+                                <button type="submit" class="dash-btn dash-btn--success">
+                                    Validar y canjear premio
+                                </button>
+                            </form>
+                        </div>
+
+                        <div class="scan-result-actions">
+                            <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" target="_blank" class="dash-btn dash-btn--ghost">
+                                Abrir tarjeta
+                            </a>
+                        </div>
+                    {% else %}
+                        <div class="scan-result-actions">
+                            {% if stampedToday %}
+                                <span class="dash-pill dash-pill--blocked">
+                                    Límite diario alcanzado (1 sello por día)
+                                </span>
+                            {% else %}
+                                <form method="post" action="{{ path('app_business_card_stamp', {id: card.id}) }}" class="dash-inline-form">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
+                                    <input type="hidden" name="redirect_to" value="{{ path('app_business_scan', {code: card.cardToken}) }}">
+                                    <button type="submit" class="dash-btn dash-btn--primary">
+                                        +1 Sello
+                                    </button>
+                                </form>
+                            {% endif %}
+
+                            <a href="{{ path('app_customer_card', {cardToken: card.cardToken}) }}" target="_blank" class="dash-btn dash-btn--ghost">
+                                Abrir tarjeta
+                            </a>
+                        </div>
+                    {% endif %}
                 {% endif %}
             </section>
         </div>
@@ -159,4 +213,5 @@
 
 {% block page_javascripts %}
     <script src="{{ asset('js/dashboard.js') }}"></script>
+    <script src="{{ asset('js/redeem-verification.js') }}"></script>
 {% endblock %}

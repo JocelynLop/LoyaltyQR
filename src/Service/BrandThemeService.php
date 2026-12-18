@@ -22,6 +22,9 @@ class BrandThemeService
     /** Plantilla de WhatsApp utilizada cuando el negocio no ha configurado una propia. */
     public const DEFAULT_WHATSAPP_TEMPLATE = '¡Hola {cliente}! Hace tiempo que no te vemos en {negocio}. Tienes {sellos} de {meta} sellos en tu tarjeta "{programa}". ¡Visítanos pronto para ganar: {premio}!';
 
+    /** Plantilla predeterminada de WhatsApp para enviar el código de canje (validez 5 minutos). */
+    public const DEFAULT_REDEEM_WHATSAPP_TEMPLATE = '¡Hola {cliente}! Tu código de verificación para canjear tu premio "{premio}" en {negocio} es: *{codigo}*. Este código tiene validez de 5 minutos.';
+
     /**
      * Catálogo de estilos visuales disponibles para el banner y la tarjeta digital.
      *
@@ -212,6 +215,49 @@ class BrandThemeService
     public function buildWhatsappPayload(Business $business, LoyaltyCard $card): ?array
     {
         $message = $this->formatWhatsappMessage($business, $card);
+        $phone = $this->normalizePhoneForWhatsapp(
+            $card->getCustomer()?->getPhone(),
+            $business->getWhatsappCountryCode(),
+        );
+
+        if ($phone === null) {
+            return null;
+        }
+
+        return [
+            'phone' => $phone,
+            'message' => $message,
+            'url' => 'https://wa.me/' . $phone . '?text=' . rawurlencode($message),
+        ];
+    }
+
+    /**
+     * Formatea el mensaje predeterminado de WhatsApp con el código aleatorio de canje
+     * (válido por 5 minutos).
+     */
+    public function formatRedeemCodeWhatsappMessage(Business $business, LoyaltyCard $card, string $code): string
+    {
+        $customer = $card->getCustomer();
+        $program = $card->getProgram();
+
+        return strtr(self::DEFAULT_REDEEM_WHATSAPP_TEMPLATE, [
+            '{cliente}' => $customer?->getName() ?? 'cliente',
+            '{negocio}' => $business->getBusinessName() ?? 'nuestro negocio',
+            '{programa}' => $program?->getTitle() ?? 'lealtad',
+            '{premio}' => $program?->getRewardDescription() ?? 'tu recompensa',
+            '{codigo}' => $code,
+        ]);
+    }
+
+    /**
+     * Construye el payload `wa.me` para enviar el código aleatorio de canje al WhatsApp
+     * registrado del cliente. Devuelve `null` si el número del cliente no es válido.
+     *
+     * @return array{phone: string, message: string, url: string}|null
+     */
+    public function buildRedeemCodeWhatsappPayload(Business $business, LoyaltyCard $card, string $code): ?array
+    {
+        $message = $this->formatRedeemCodeWhatsappMessage($business, $card, $code);
         $phone = $this->normalizePhoneForWhatsapp(
             $card->getCustomer()?->getPhone(),
             $business->getWhatsappCountryCode(),

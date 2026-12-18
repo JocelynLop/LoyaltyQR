@@ -1696,3 +1696,262 @@
         justify-content: center;
     }
 }
+
+/* ==========================================================================
+   Verificación de canje con código aleatorio por WhatsApp (5 minutos)
+   Modal en Resumen/Clientes (`_redeem_modal.html.twig`) + bloque en Escáner
+   ========================================================================== */
+.dash-btn--whatsapp {
+    background: #16a34a;
+    color: #ffffff;
+    border: 1px solid transparent;
+    cursor: pointer;
+}
+
+.dash-btn--whatsapp:hover {
+    background: #15803d;
+}
+
+.dash-btn--whatsapp:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+body.is-modal-open {
+    overflow: hidden;
+}
+
+.redeem-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.redeem-modal.is-hidden {
+    display: none;
+}
+
+.redeem-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.58);
+    backdrop-filter: blur(3px);
+}
+
+.redeem-modal-dialog {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 500px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    background: var(--lq-bg-surface);
+    border: 1px solid var(--lq-border-color);
+    border-radius: var(--lq-radius-lg);
+    padding: 22px;
+    box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.redeem-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.redeem-modal-eyebrow {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #16a34a;
+}
+
+.redeem-modal-title {
+    margin: 2px 0 0;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.redeem-modal-close {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--lq-radius-sm);
+    border: 1px solid var(--lq-border-color);
+    background: var(--lq-bg-subtle);
+    color: var(--lq-text-secondary);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.redeem-modal-close:hover {
+    background: var(--lq-border-subtle);
+}
+
+.redeem-modal-summary {
+    background: var(--lq-bg-subtle);
+    border: 1px solid var(--lq-border-color);
+    border-radius: var(--lq-radius-md);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.redeem-summary-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    font-size: 13px;
+}
+
+.redeem-summary-row span {
+    color: var(--lq-text-muted);
+    flex-shrink: 0;
+}
+
+.redeem-summary-row strong {
+    text-align: right;
+    color: var(--lq-text-primary);
+}
+
+.redeem-step-box,
+.scan-redeem-box {
+    border: 1px solid var(--lq-border-color);
+    border-radius: var(--lq-radius-md);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: var(--lq-bg-surface);
+}
+
+.scan-redeem-box {
+    margin-top: 14px;
+    background: var(--lq-bg-subtle);
+}
+
+.redeem-step-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13px;
+}
+
+.redeem-step-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--lq-bg-subtle);
+    border: 1px solid var(--lq-border-color);
+    color: var(--lq-text-secondary);
+}
+
+.redeem-step-desc {
+    margin: 0;
+    font-size: 13px;
+    color: var(--lq-text-secondary);
+}
+
+.redeem-step-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.redeem-status-line {
+    padding: 10px 12px;
+    border-radius: var(--lq-radius-sm);
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--lq-success-bg);
+    border: 1px solid var(--lq-success-border);
+    color: var(--lq-success-text);
+}
+
+.redeem-status-line.is-expired {
+    background: var(--lq-warning-bg);
+    border-color: var(--lq-warning-border);
+    color: var(--lq-warning-text);
+}
+
+.redeem-error-line {
+    padding: 10px 12px;
+    border-radius: var(--lq-radius-sm);
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--lq-danger-bg);
+    border: 1px solid var(--lq-danger-border);
+    color: var(--lq-danger-text);
+}
+
+.redeem-code-input {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 4px;
+    text-align: center;
+}
+
+.scan-redeem-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: stretch;
+}
+
+.scan-redeem-form .redeem-code-input {
+    flex: 1 1 180px;
+    min-width: 0;
+}
+
+.redeem-modal-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+}
+
+/* ==========================================================================
+   Niveles de fidelidad en Clientes (`/dashboard/clientes`)
+   ========================================================================== */
+.clients-tier-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.dash-pill--tier-new {
+    background: var(--lq-info-bg);
+    border: 1px solid var(--lq-info-border);
+    color: var(--lq-info-text);
+}
+
+.dash-pill--tier-frequent {
+    background: var(--lq-warning-bg);
+    border: 1px solid var(--lq-warning-border);
+    color: var(--lq-warning-text);
+}
+
+.dash-pill--tier-loyal {
+    background: var(--lq-success-bg);
+    border: 1px solid var(--lq-success-border);
+    color: var(--lq-success-text);
+}

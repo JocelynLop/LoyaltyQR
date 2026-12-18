@@ -83,6 +83,74 @@ class BusinessClientsAndProgramsTest extends WebTestCase
         $content = (string) $this->client->getResponse()->getContent();
         $this->assertStringContainsString($card->getCustomer()->getPhone(), $content);
         $this->assertStringContainsString($program->getTitle(), $content);
+        $this->assertStringContainsString('Cliente Nuevo', $content);
+    }
+
+    public function testClientsListShowsAndFiltersNewFrequentAndLoyalTiersPerBusiness(): void
+    {
+        $business = $this->createBusiness('negocio-niveles@example.com');
+        $otherBusiness = $this->createBusiness('negocio-otro@example.com');
+        $program = $this->createProgram($business);
+        $otherProgram = $this->createProgram($otherBusiness);
+
+        $now = new \DateTimeImmutable();
+
+        $newCard = $this->createCardWithCustomer($business, $program, 'nuevo@example.com', 'Cliente Reciente');
+        $newCard->setCreatedAt($now->modify('-10 days'));
+        $newCard->setLastActivityAt($now);
+
+        $frequentCard = $this->createCardWithCustomer($business, $program, 'frecuente@example.com', 'Cliente Frecuente');
+        $frequentCard->setCreatedAt($now->modify('-45 days'));
+        $frequentCard->setLastActivityAt($now);
+
+        $loyalCard = $this->createCardWithCustomer($business, $program, 'leal@example.com', 'Cliente Leal');
+        $loyalCard->setCreatedAt($now->modify('-4 months'));
+        $loyalCard->setLastActivityAt($now);
+
+        // El mismo cliente Leal se inscribe hoy en otro negocio: en el otro negocio debe ser Nuevo.
+        $otherCard = new LoyaltyCard();
+        $otherCard->setBusiness($otherBusiness);
+        $otherCard->setProgram($otherProgram);
+        $otherCard->setCustomer($loyalCard->getCustomer());
+        $otherCard->setCreatedAt($now);
+        $otherCard->setLastActivityAt($now);
+        $this->em->persist($otherCard);
+
+        $this->em->flush();
+
+        $this->client->loginUser($business);
+        $this->client->request('GET', '/dashboard/clientes');
+        $this->assertResponseIsSuccessful();
+        $allContent = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('Nuevos (1)', $allContent);
+        $this->assertStringContainsString('Frecuentes (1)', $allContent);
+        $this->assertStringContainsString('Leales (1)', $allContent);
+        $this->assertStringContainsString('dash-pill--tier-new', $allContent);
+        $this->assertStringContainsString('dash-pill--tier-frequent', $allContent);
+        $this->assertStringContainsString('dash-pill--tier-loyal', $allContent);
+
+        // Filtrar solo Leales
+        $this->client->request('GET', '/dashboard/clientes?tier=loyal');
+        $this->assertResponseIsSuccessful();
+        $loyalContent = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('Cliente Leal', $loyalContent);
+        $this->assertStringNotContainsString('Cliente Reciente', $loyalContent);
+        $this->assertStringNotContainsString('Cliente Frecuente', $loyalContent);
+
+        // Filtrar solo Frecuentes
+        $this->client->request('GET', '/dashboard/clientes?tier=frequent');
+        $this->assertResponseIsSuccessful();
+        $frequentContent = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('Cliente Frecuente', $frequentContent);
+        $this->assertStringNotContainsString('Cliente Leal', $frequentContent);
+
+        // En el otro negocio, el mismo cliente aparece como Nuevo, no Leal
+        $this->client->loginUser($otherBusiness);
+        $this->client->request('GET', '/dashboard/clientes');
+        $this->assertResponseIsSuccessful();
+        $otherContent = (string) $this->client->getResponse()->getContent();
+        $this->assertStringContainsString('Nuevos (1)', $otherContent);
+        $this->assertStringContainsString('Leales (0)', $otherContent);
     }
 
     /**
@@ -156,10 +224,14 @@ class BusinessClientsAndProgramsTest extends WebTestCase
         return $program;
     }
 
-    private function createCardWithCustomer(Business $business, RewardProgram $program, string $email): LoyaltyCard
-    {
+    private function createCardWithCustomer(
+        Business $business,
+        RewardProgram $program,
+        string $email,
+        string $name = 'Cliente de prueba',
+    ): LoyaltyCard {
         $customer = new Customer();
-        $customer->setName('Cliente de prueba');
+        $customer->setName($name);
         $customer->setPhone(str_pad((string) (crc32($email) % 10000000000), 10, '5', STR_PAD_LEFT));
         $customer->setEmail($email);
         $this->em->persist($customer);

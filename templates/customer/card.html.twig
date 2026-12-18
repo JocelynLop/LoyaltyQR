@@ -18,7 +18,7 @@
 
 {% block page_stylesheets %}
     {% include 'customer/_pwa_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261216">
 {% endblock %}
 
 {% block body %}
@@ -73,14 +73,50 @@
                     {% if rewardCodeStatus == 'already_claimed' %}
                         <span class="biz-scan-locked">Bloqueado (ya canjeado)</span>
                     {% elseif readyToRedeem %}
-                        <form method="post" action="{{ path('app_business_card_redeem', {id: card.id}) }}" class="biz-scan-inline-form">
-                            <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
-                            <input type="hidden" name="reward_token" value="{{ card.rewardToken }}">
-                            <input type="hidden" name="redirect_to" value="{{ path('app_customer_card', {cardToken: card.cardToken, r: scannedRewardToken ?: card.rewardToken}) }}">
-                            <button type="submit" class="biz-scan-btn biz-scan-btn--redeem">
-                                Cobrar premio
-                            </button>
-                        </form>
+                        <div
+                            class="biz-scan-redeem js-redeem-widget"
+                            data-active-expires-ts="{{ card.hasActiveRedeemCode ? card.redeemCodeExpiresAt.timestamp : 0 }}"
+                        >
+                            <div class="biz-scan-redeem-row">
+                                <button
+                                    type="button"
+                                    class="biz-scan-btn biz-scan-btn--whatsapp js-generate-redeem-code"
+                                    data-generate-url="{{ path('app_business_card_redeem_code', {id: card.id}) }}"
+                                    data-csrf-token="{{ csrf_token('card_action_' ~ card.id) }}"
+                                >
+                                    Generar código WhatsApp (5 min)
+                                </button>
+                                <a
+                                    href="#"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="biz-scan-btn biz-scan-btn--ghost js-redeem-wa-link is-hidden"
+                                >
+                                    Abrir WhatsApp
+                                </a>
+                            </div>
+                            <div class="biz-scan-redeem-status js-redeem-status is-hidden" role="status"></div>
+                            <div class="biz-scan-redeem-error js-redeem-error is-hidden" role="alert"></div>
+                            <form method="post" action="{{ path('app_business_card_redeem', {id: card.id}) }}" class="biz-scan-redeem-form">
+                                <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
+                                <input type="hidden" name="reward_token" value="{{ card.rewardToken }}" class="js-redeem-reward-token">
+                                <input type="hidden" name="redirect_to" value="{{ path('app_customer_card', {cardToken: card.cardToken, r: scannedRewardToken ?: card.rewardToken}) }}">
+                                <input
+                                    type="text"
+                                    name="redeem_code"
+                                    inputmode="numeric"
+                                    pattern="[0-9]{6}"
+                                    maxlength="6"
+                                    autocomplete="one-time-code"
+                                    required
+                                    placeholder="Código 6 dígitos"
+                                    class="biz-scan-code-input js-redeem-code-input"
+                                >
+                                <button type="submit" class="biz-scan-btn biz-scan-btn--redeem">
+                                    Cobrar premio
+                                </button>
+                            </form>
+                        </div>
                     {% elseif stampedToday %}
                         <span class="biz-scan-locked">Límite diario (1 sello/día)</span>
                     {% else %}
@@ -242,5 +278,8 @@
 
 {% block page_javascripts %}
     <script src="{{ asset('js/customer-portal.js') }}"></script>
+    {% if isBusinessOwner %}
+        <script src="{{ asset('js/redeem-verification.js') }}"></script>
+    {% endif %}
     {% include 'customer/_pwa_register.html.twig' %}
 {% endblock %}
