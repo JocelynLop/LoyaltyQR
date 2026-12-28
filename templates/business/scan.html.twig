@@ -6,12 +6,14 @@
       mediante `BarcodeDetector` en `public/js/dashboard.js`.
     - Columna derecha: resultado verificado con acciones contextuales (+1 Sello, Cobrar/Canjear premio
       con `reward_token` de un solo uso, o bloqueo por premio ya cobrado / límite 1 sello/día).
+    - `cardChoices`: si la búsqueda por correo/teléfono encuentra varias tarjetas del cliente (una
+      por programa), se listan para elegir en vez de abrir solo la más reciente.
 #}
 
 {% block title %}Escanear QR — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261227">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261228b">
 {% endblock %}
 
 {% block body %}
@@ -45,7 +47,7 @@
                                 id="scanCodeInput"
                                 name="code"
                                 value="{{ rawCode }}"
-                                placeholder="Pega la URL del QR, token o correo del cliente..."
+                                placeholder="Pega la URL del QR, token, correo o teléfono del cliente..."
                                 class="dash-input"
                                 autofocus
                             >
@@ -80,6 +82,37 @@
                     <div class="dash-empty">
                         <p class="dash-empty-title lq-font-display">Esperando escaneo</p>
                         <p class="dash-empty-desc">Escanea un QR o ingresa los datos del cliente para validar sellos y disponibilidad de premio.</p>
+                    </div>
+                {% elseif cardChoices is not empty %}
+                    {# Búsqueda por correo/teléfono con varias tarjetas del mismo cliente (una por
+                       programa): se elige una y se vuelve a este escáner con su token exacto. #}
+                    <div class="scan-banner scan-banner--info">
+                        <strong>{{ scanStatus.title }}</strong>
+                        <p>{{ scanStatus.message }}</p>
+                    </div>
+                    <div class="scan-choice-list">
+                        {% for choice in cardChoices %}
+                            {% set choiceRequired = choice.program.requiredStamps > 0 ? choice.program.requiredStamps : 1 %}
+                            {% set choiceCurrent = choice.currentStamps ?? 0 %}
+                            <div class="scan-result-card">
+                                <div class="scan-result-row">
+                                    <span class="dash-stat-label">Programa</span>
+                                    <strong>{{ choice.program.title }}{% if not choice.program.active %} · archivado{% endif %}</strong>
+                                </div>
+                                <div class="scan-result-row">
+                                    <span class="dash-stat-label">Progreso</span>
+                                    <strong class="lq-font-display">{{ choiceCurrent }} / {{ choiceRequired }} sellos</strong>
+                                </div>
+                                <div class="scan-result-actions">
+                                    <span class="dash-pill {{ choiceCurrent >= choiceRequired ? 'dash-pill--ready' : '' }}">
+                                        {{ choiceCurrent >= choiceRequired ? 'Lista para canje' : 'Activa' }}
+                                    </span>
+                                    <a href="{{ path('app_business_scan', {code: choice.cardToken}) }}" class="dash-btn dash-btn--primary">
+                                        Usar esta tarjeta
+                                    </a>
+                                </div>
+                            </div>
+                        {% endfor %}
                     </div>
                 {% elseif scanStatus and scanStatus.type == 'not_found' %}
                     <div class="scan-banner scan-banner--error">

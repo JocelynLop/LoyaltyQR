@@ -29,10 +29,23 @@ class RewardProgramController extends AbstractController
 {
     /**
      * Muestra el formulario de creación de programa (GET) y guarda el nuevo `RewardProgram` (POST).
+     *
+     * Validación en servidor (no basta el `required` del HTML, que se salta con un POST directo):
+     * nombre y recompensa son obligatorios. Si falta alguno, o si el plan ya llegó a su límite de
+     * programas activos, se vuelve a pintar el formulario con lo que el negocio escribió
+     * (HTTP 422) en lugar de redirigir, para que no tenga que capturarlo de nuevo.
      */
     #[Route('/new', name: 'app_program_new', methods: ['GET', 'POST'])]
     public function new(Request $request, EntityManagerInterface $em, RewardProgramRepository $programRepository): Response
     {
+        // Valores con los que se pinta el formulario: los por defecto en GET, lo enviado en POST.
+        $formData = [
+            'title' => '',
+            'rewardDescription' => '',
+            'requiredStamps' => 10,
+            'stampRule' => 'unlimited',
+        ];
+
         if ($request->isMethod('POST')) {
             // Valida token CSRF para proteger el alta del programa.
             if (!$this->isCsrfTokenValid('program_new', (string) $request->request->get('_token'))) {
@@ -44,20 +57,38 @@ class RewardProgramController extends AbstractController
             /** @var Business $business */
             $business = $this->getUser();
 
+            $formData = [
+                'title' => trim((string) $request->request->get('title')),
+                'rewardDescription' => trim((string) $request->request->get('rewardDescription')),
+                'requiredStamps' => max(1, (int) $request->request->get('requiredStamps', 10)),
+                'stampRule' => $request->request->getString('stampRule', 'unlimited') === 'one_per_day' ? 'one_per_day' : 'unlimited',
+            ];
+
+            $error = null;
             $limit = $business->getProgramLimit();
             if ($limit !== null && $programRepository->countActiveByBusiness($business) >= $limit) {
-                $this->addFlash('error', sprintf('Alcanzaste el límite de %d programa(s) activo(s) de tu plan. Contacta al administrador para ampliarlo.', $limit));
+                $error = sprintf('Alcanzaste el límite de %d programa(s) activo(s) de tu plan. Contacta al administrador para ampliarlo.', $limit);
+            } elseif ($formData['title'] === '' || $formData['rewardDescription'] === '') {
+                // Mismo mensaje que en edit(): un programa sin nombre o sin premio no es usable.
+                $error = 'Completa el nombre del programa y la recompensa.';
+            }
 
-                return $this->redirectToRoute('app_program_new');
+            if ($error !== null) {
+                $this->addFlash('error', $error);
+
+                return $this->render('program/new.html.twig', [
+                    'business' => $business,
+                    'formData' => $formData,
+                ], new Response(null, Response::HTTP_UNPROCESSABLE_ENTITY));
             }
 
             // Construye el programa (su constructor genera automáticamente el `qrToken` único).
             $program = new RewardProgram();
             $program->setBusiness($business);
-            $program->setTitle(trim((string) $request->request->get('title')));
-            $program->setRewardDescription(trim((string) $request->request->get('rewardDescription')));
-            $program->setRequiredStamps(max(1, (int) $request->request->get('requiredStamps', 10)));
-            $program->setOneStampPerDay($request->request->getString('stampRule', 'unlimited') === 'one_per_day');
+            $program->setTitle($formData['title']);
+            $program->setRewardDescription($formData['rewardDescription']);
+            $program->setRequiredStamps($formData['requiredStamps']);
+            $program->setOneStampPerDay($formData['stampRule'] === 'one_per_day');
             $program->setIsActive(true);
 
             $em->persist($program);
@@ -70,6 +101,7 @@ class RewardProgramController extends AbstractController
 
         return $this->render('program/new.html.twig', [
             'business' => $this->getUser(),
+            'formData' => $formData,
         ]);
     }
 

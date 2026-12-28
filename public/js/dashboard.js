@@ -516,7 +516,9 @@ document.addEventListener('DOMContentLoaded', () => {
             matched: Number(liveSection.dataset.matched || 0),
             perPage: Number(liveSection.dataset.perPage || 10),
         };
-        let cardsSearchQuery = '';
+        // La búsqueda inicial viene del servidor (`/dashboard?q=...` rellena el input), para que
+        // al volver de "+1 Sello" o de un canje se conserve lo que el negocio estaba buscando.
+        let cardsSearchQuery = cardsSearchInput ? cardsSearchInput.value : '';
         let requestedPage = pagination.page;
         let isPolling = false;
         let requestSeq = 0;
@@ -584,6 +586,27 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         /**
+         * Refleja la búsqueda y la página visibles en la barra de direcciones (`?q=&page=`) sin
+         * recargar ni crear entradas en el historial. Así recargar la página, o volver tras
+         * "+1 Sello"/canje (que regresan a `/dashboard?q=&page=`), deja al negocio donde estaba.
+         */
+        const syncAddressBar = () => {
+            const url = new URL(window.location.href);
+            const query = cardsSearchQuery.trim();
+            if (query !== '') {
+                url.searchParams.set('q', query);
+            } else {
+                url.searchParams.delete('q');
+            }
+            if (pagination.page > 1) {
+                url.searchParams.set('page', String(pagination.page));
+            } else {
+                url.searchParams.delete('page');
+            }
+            window.history.replaceState(window.history.state, '', url.toString());
+        };
+
+        /**
          * Pide al servidor la página/búsqueda vigente.
          * `navigation = true` (buscar o cambiar de página) siempre re-renderiza y no resalta filas;
          * el polling (`navigation = false`) manda `since` y solo actualiza si algo cambió.
@@ -626,6 +649,13 @@ document.addEventListener('DOMContentLoaded', () => {
                             pollTimer = null;
                         }
                     }
+                    // La sesión terminó a mitad del polling (expiró, o el admin suspendió el negocio
+                    // y `BusinessAccessSubscriber` lo mandó a `/negocio/suspendido`): se sigue esa
+                    // redirección con la página completa. Antes se ignoraba y el negocio, en su
+                    // siguiente clic, caía en `/login` sin ver el aviso de suspensión.
+                    if (response.redirected && response.url) {
+                        window.location.assign(response.url);
+                    }
                     return;
                 }
 
@@ -657,6 +687,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         requestedPage = pagination.page;
                     }
                     renderPagination();
+                    if (navigation) {
+                        syncAddressBar();
+                    }
 
                     if (previousIds.size > 0) {
                         liveContainer.querySelectorAll('tr[data-card-id]').forEach((row) => {

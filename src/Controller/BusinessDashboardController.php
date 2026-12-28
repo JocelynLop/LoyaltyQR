@@ -55,11 +55,14 @@ class BusinessDashboardController extends AbstractController
      * `programs()`) y la tabla de tarjetas emitidas a clientes (con actualización en vivo).
      * La cuadrícula de programas con su QR ya NO vive aquí, ver `programs()` más abajo.
      *
-     * La tabla se pagina en el servidor (`DASHBOARD_CARDS_PER_PAGE`): la primera carga trae la
-     * página 1 sin búsqueda y `dashboard.js` pide las demás páginas/búsquedas a `liveData()`.
+     * La tabla se pagina en el servidor (`DASHBOARD_CARDS_PER_PAGE`) y `dashboard.js` pide las
+     * demás páginas/búsquedas a `liveData()`. La carga inicial respeta `?q=` y `?page=`
+     * (2026-12-28): el JS mantiene la URL sincronizada y las acciones de la tabla (+1 Sello,
+     * canje) regresan a esa misma URL, así el negocio no pierde su búsqueda ni su página.
      */
     #[Route('/dashboard', name: 'app_business_dashboard')]
     public function index(
+        Request $request,
         RewardProgramRepository $programRepository,
         LoyaltyCardRepository $cardRepository,
         StampTransactionRepository $transactionRepository,
@@ -70,8 +73,8 @@ class BusinessDashboardController extends AbstractController
 
         $snapshot = $this->buildDashboardSnapshot(
             $business,
-            '',
-            1,
+            $this->readDashboardSearch($request),
+            max(1, $request->query->getInt('page', 1)),
             $programRepository,
             $cardRepository,
             $transactionRepository,
@@ -89,6 +92,12 @@ class BusinessDashboardController extends AbstractController
             'stampedTodayMap' => $snapshot['stampedTodayMap'],
             'dashboardSignature' => $snapshot['signature'],
         ]);
+    }
+
+    /** Texto buscado en la tabla del Resumen (`?q=`), recortado a 100 caracteres. */
+    private function readDashboardSearch(Request $request): string
+    {
+        return mb_substr(trim($request->query->getString('q', '')), 0, 100);
     }
 
     /**
@@ -160,7 +169,7 @@ class BusinessDashboardController extends AbstractController
 
         $snapshot = $this->buildDashboardSnapshot(
             $business,
-            mb_substr(trim($request->query->getString('q', '')), 0, 100),
+            $this->readDashboardSearch($request),
             max(1, $request->query->getInt('page', 1)),
             $programRepository,
             $cardRepository,
@@ -181,6 +190,7 @@ class BusinessDashboardController extends AbstractController
             'cards' => $snapshot['cards'],
             'stampedTodayMap' => $snapshot['stampedTodayMap'],
             'search' => $snapshot['pagination']['search'],
+            'page' => $snapshot['pagination']['page'],
         ]);
 
         return $this->json([
@@ -323,7 +333,7 @@ class BusinessDashboardController extends AbstractController
      *   (`png`, `jpg`, `webp`) y tamaño máximo, renombrado aleatorio
      *   (`biz-{id}-{hex}.{ext}`) y borrado del archivo anterior al reemplazar o quitar.
      * - Diseño: color principal/secundario (hex válidos), estilo de tarjeta, icono y forma de sellos.
-     * - WhatsApp: código de país (lada) y plantilla por defecto para reactivación.
+     * - WhatsApp: código de país y plantilla por defecto para reactivación.
      *
      * Autoguardado: no hay botón "Guardar" (ver `customization.html.twig`); el formulario
      * se envía solo vía `fetch()` (`dashboard.js`) cada vez que el negocio edita un campo,
@@ -785,6 +795,9 @@ class BusinessDashboardController extends AbstractController
      * directo, un correo electrónico o un teléfono. Valida que la tarjeta y el cliente pertenezcan
      * estrictamente al negocio autenticado y calcula el estado resultante (`not_found`,
      * `reward_ready`, `already_claimed`, `daily_limit` o `can_stamp`).
+     *
+     * Por correo o teléfono, si el cliente tiene varias tarjetas en el negocio (una por
+     * programa) el estado es `choose_card` y la vista lista `cardChoices` para elegir.
      */
     #[Route('/dashboard/escanear', name: 'app_business_scan', methods: ['GET'])]
     public function scan(
@@ -799,6 +812,8 @@ class BusinessDashboardController extends AbstractController
         $rawCode = trim((string) $request->query->get('code', ''));
         $scannedRewardToken = trim((string) $request->query->get('r', ''));
         $card = null;
+        /** @var list<LoyaltyCard> $cardChoices varias tarjetas del mismo cliente (búsqueda por correo/teléfono) */
+        $cardChoices = [];
         $scanStatus = null;
         $stampedToday = false;
 
@@ -817,10 +832,28 @@ class BusinessDashboardController extends AbstractController
             }
 
             if (!$card) {
-                $card = $cardRepository->findOneByBusinessAndCustomerIdentifier($business, $rawCode);
+                // Correo o teléfono: el cliente puede tener una tarjeta por programa. Con una sola
+                // se abre directo; con varias se muestra la lista para elegir cuál sellar/canjear
+                // (cada opción vuelve a este escáner con el token exacto de esa tarjeta).
+                $matches = $cardRepository->findByBusinessAndCustomerIdentifier($business, $rawCode);
+                if (count($matches) === 1) {
+                    $card = $matches[0];
+                } elseif (count($matches) > 1) {
+                    $cardChoices = $matches;
+                }
             }
 
-            if (!$card) {
+            if ($cardChoices !== []) {
+                $scanStatus = [
+                    'type' => 'choose_card',
+                    'title' => 'Este cliente tiene varias tarjetas',
+                    'message' => sprintf(
+                        'Encontramos %d tarjetas de %s en tu negocio. Elige la que quieres sellar o canjear.',
+                        count($cardChoices),
+                        (string) $cardChoices[0]->getCustomer()?->getName(),
+                    ),
+                ];
+            } elseif (!$card) {
                 $scanStatus = [
                     'type' => 'not_found',
                     'title' => 'Tarjeta no encontrada',
@@ -888,6 +921,7 @@ class BusinessDashboardController extends AbstractController
             'business' => $business,
             'rawCode' => $rawCode,
             'card' => $card,
+            'cardChoices' => $cardChoices,
             'scannedRewardToken' => $scannedRewardToken,
             'scanStatus' => $scanStatus,
             'stampedToday' => $stampedToday,

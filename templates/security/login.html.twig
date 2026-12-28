@@ -67,7 +67,12 @@
 
             {% if app.user %}
                 <div class="login-alert login-alert--info">
-                    <span>Sesión activa como <strong>{{ app.user.userIdentifier }}</strong></span>
+                    {# Negocio: su usuario. Cliente (cookie de dispositivo): su nombre, no su teléfono. #}
+                    {% if app.user.businessName is defined %}
+                        <span>Sesión activa como <strong>{{ app.user.userIdentifier }}</strong></span>
+                    {% else %}
+                        <span>Sesión de cliente activa: <strong>{{ app.user.name ?? app.user.userIdentifier }}</strong></span>
+                    {% endif %}
                     <a href="{{ path('app_logout') }}" class="login-inline-link">Cerrar sesión</a>
                 </div>
             {% endif %}

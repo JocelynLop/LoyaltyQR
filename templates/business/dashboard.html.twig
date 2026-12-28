@@ -13,7 +13,7 @@
 {% block title %}Panel — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261227">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261228b">
 {% endblock %}
 
 {% block body %}
@@ -89,6 +89,7 @@
                     class="dash-input"
                     placeholder="Buscar por nombre, correo, teléfono o programa..."
                     autocomplete="off"
+                    value="{{ cardsPagination.search }}"
                 >
                 <span id="dashCardsSearchCount" class="dash-cards-search-count"></span>
             </div>
@@ -96,7 +97,9 @@
             <div id="dashCardsLiveContainer">
                 {% include 'business/_cards_table.html.twig' with {
                     cards: cards,
-                    stampedTodayMap: stampedTodayMap
+                    stampedTodayMap: stampedTodayMap,
+                    search: cardsPagination.search,
+                    page: cardsPagination.page
                 } %}
             </div>
 
@@ -109,6 +112,6 @@
 {% endblock %}
 
 {% block page_javascripts %}
-    <script src="{{ asset('js/dashboard.js') }}?v=20261228"></script>
+    <script src="{{ asset('js/dashboard.js') }}?v=20261228c"></script>
     <script src="{{ asset('js/redeem-verification.js') }}"></script>
 {% endblock %}

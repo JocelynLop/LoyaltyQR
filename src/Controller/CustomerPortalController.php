@@ -12,15 +12,16 @@ use App\Repository\RewardProgramRepository;
 use App\Repository\StampTransactionRepository;
 use App\Security\CustomerDeviceAuthenticator;
 use App\Service\CustomerDeviceService;
+use App\Service\CustomerLoginThrottle;
 use App\Service\PlanLimitService;
 use App\Service\PublicUrlService;
 use App\Service\QrCodeService;
+use App\Util\PhoneNumber;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -32,7 +33,8 @@ use Symfony\Component\Routing\Attribute\Route;
  *
  * Gestiona las cuatro experiencias principales orientadas al cliente final:
  * 1. `/p/{token}` (`programPortal`): entrada al escanear el QR de un negocio. Identidad
- *    por teléfono (global, no por negocio): si el teléfono ya existe se reutiliza esa
+ *    por teléfono (global, no por negocio; únicamente 10 dígitos sin código de país, ver
+ *    `App\Util\PhoneNumber`): si el teléfono ya existe se reutiliza esa
  *    cuenta SOLO si el nombre coincide con el registrado (`CustomerRepository::nameMatches`,
  *    misma regla que `/acceso`); sus datos nunca se sobrescriben, solo se completan los
  *    vacíos. Antes de emitir tarjeta se valida `PlanLimitService` (límite del plan y
@@ -59,7 +61,7 @@ class CustomerPortalController extends AbstractController
         CustomerDeviceService $deviceService,
         Security $security,
         PlanLimitService $planLimitService,
-        RateLimiterFactory $customerLoginLimiter,
+        CustomerLoginThrottle $loginThrottle,
     ): Response {
         $program = $programRepository->findOneBy(['qrToken' => $token]);
         if (!$program || !$program->isActive()) {
@@ -94,19 +96,26 @@ class CustomerPortalController extends AbstractController
                 $error = 'La sesión del formulario expiró. Intenta de nuevo.';
             } else {
                 $name = trim((string) $request->request->get('name'));
-                $phone = preg_replace('/\D+/', '', (string) $request->request->get('phone')) ?? '';
+                // WhatsApp: únicamente 10 dígitos, sin signos ni código de país (`PhoneNumber::isValid`).
+                // No se "limpia" lo escrito: si no son exactamente 10 números se rechaza.
+                // `$phoneInput` solo sirve para volver a mostrar lo que escribió si hay error.
+                $phoneInput = trim((string) $request->request->get('phone'));
+                $phone = PhoneNumber::isValid($phoneInput) ? $phoneInput : '';
                 $email = mb_strtolower(trim((string) $request->request->get('email')));
-                $sex = trim((string) $request->request->get('sex'));
+                // Solo `F`/`M`/`O` (ver `Customer::SEX_LABELS`); cualquier otro valor se ignora.
+                $sex = Customer::normalizeSex((string) $request->request->get('sex')) ?? '';
                 $birthMonth = max(0, (int) $request->request->get('birthMonth', 0));
                 $birthDay = max(0, (int) $request->request->get('birthDay', 0));
 
                 $formData = [
-                    'name' => $name, 'phone' => $phone, 'email' => $email, 'sex' => $sex,
+                    'name' => $name, 'phone' => $phone !== '' ? $phone : $phoneInput, 'email' => $email, 'sex' => $sex,
                     'birthMonth' => $birthMonth ?: '', 'birthDay' => $birthDay ?: '',
                 ];
 
-                if ($name === '' || $phone === '') {
+                if ($name === '' || $phoneInput === '') {
                     $error = 'Completa tu nombre y tu WhatsApp.';
+                } elseif ($phone === '') {
+                    $error = 'Tu WhatsApp debe tener únicamente 10 dígitos, sin código de país (ej. 2291234567).';
                 } elseif ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
                     $error = 'El correo electrónico no es válido.';
                 } elseif ($business->getAskEmail() === 'required' && $email === '') {
@@ -120,11 +129,15 @@ class CustomerPortalController extends AbstractController
 
                     // WhatsApp ya registrado: el nombre es la prueba de identidad (misma regla que
                     // `/acceso`). Sin esto, conocer el teléfono de alguien bastaba para entrar a su
-                    // cuenta y sobrescribirle el nombre. Los fallos consumen el limitador de `/acceso`.
+                    // cuenta y sobrescribirle el nombre. Los fallos gastan el mismo límite que
+                    // `/acceso` (`CustomerLoginThrottle`); un nombre correcto no gasta nada.
                     if ($customer !== null && !$customerRepository->nameMatches($customer, $name)) {
-                        $error = $customerLoginLimiter->create($request->getClientIp())->consume(1)->isAccepted()
-                            ? 'Este WhatsApp ya está registrado con otro nombre. Escribe tu nombre tal como lo registraste, o entra desde "¿Ya tienes cuenta?".'
-                            : 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
+                        if ($loginThrottle->isBlocked($request, $phone)) {
+                            $error = 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
+                        } else {
+                            $loginThrottle->registerFailure($request, $phone);
+                            $error = 'Este WhatsApp ya está registrado con otro nombre. Escribe tu nombre tal como lo registraste, o entra desde "¿Ya tienes cuenta?".';
+                        }
                     }
 
                     if ($error === null && $email !== '') {
@@ -163,6 +176,17 @@ class CustomerPortalController extends AbstractController
 
                         $card = $this->findOrCreateCard($em, $cardRepository, $business, $customer, $program);
 
+                        // Navegador con sesión de NEGOCIO activa (p. ej. el dueño probando su QR o
+                        // registrando a un cliente desde su equipo): se emite la tarjeta, pero NO se
+                        // inicia la sesión del cliente ni se deja su cookie de dispositivo. Negocio y
+                        // cliente comparten el firewall `main`, así que iniciarla reemplazaría la
+                        // sesión del negocio (antes lo sacaba del panel con un 403).
+                        if ($this->getUser() instanceof Business) {
+                            $this->addFlash('info', 'Cliente registrado. Tu sesión de negocio sigue activa en este navegador, así que no se inició la sesión del cliente aquí.');
+
+                            return $this->redirectToRoute('app_customer_card', ['cardToken' => $card->getCardToken()]);
+                        }
+
                         $cookie = $deviceService->issueCookie($customer, $request);
                         $security->login($customer, CustomerDeviceAuthenticator::class, 'main');
 
@@ -180,6 +204,7 @@ class CustomerPortalController extends AbstractController
             'program' => $program,
             'error' => $error,
             'formData' => $formData,
+            'businessSessionActive' => $this->getUser() instanceof Business,
         ]);
     }
 

@@ -90,7 +90,7 @@ class SubscriptionController extends AbstractController
         $months = max(1, $request->request->getInt('months', 1));
         $base = $business->getSubscriptionExpiresAt();
         $base = ($base !== null && $base > new \DateTimeImmutable()) ? $base : new \DateTimeImmutable();
-        $business->setSubscriptionExpiresAt($base->modify("+{$months} month"));
+        $business->setSubscriptionExpiresAt(self::addMonths($base, $months));
 
         if ($business->getPaymentProofStatus() === 'pending') {
             $business->markPaymentApproved();
@@ -101,6 +101,22 @@ class SubscriptionController extends AbstractController
         $this->addFlash('success', sprintf('Suscripción de "%s" extendida %d mes(es).', $business->getBusinessName(), $months));
 
         return $this->redirectToRoute('app_admin_subscriptions');
+    }
+
+    /**
+     * Suma meses de calendario sin desbordar al mes siguiente.
+     *
+     * `modify('+1 month')` de PHP desborda cuando el mes destino tiene menos días: 31/03 + 1
+     * mes daba 01/05 (abril no tiene 31) y el negocio perdía casi un mes. Aquí, si el día no
+     * existe en el mes destino, se usa su último día: 31/03 + 1 → 30/04, 31/01 + 1 → 28/02
+     * (29/02 en bisiesto). Conserva la hora original.
+     */
+    public static function addMonths(\DateTimeImmutable $date, int $months): \DateTimeImmutable
+    {
+        $targetMonth = $date->modify('first day of this month')->modify("+{$months} months");
+        $day = min((int) $date->format('j'), (int) $targetMonth->format('t'));
+
+        return $targetMonth->setDate((int) $targetMonth->format('Y'), (int) $targetMonth->format('n'), $day);
     }
 
     #[Route('/suscripciones/{id}/rechazar', name: 'app_admin_subscription_mark_rejected', methods: ['POST'])]

@@ -1269,6 +1269,8 @@
     border-radius: 999px;
     border: 1px solid var(--lq-border-color);
     background: var(--lq-bg-surface);
+    /* Color explícito: un <button> no hereda el del texto y en modo claro quedaba blanco sobre blanco. */
+    color: var(--lq-text-primary);
     font-size: 11px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     cursor: pointer;
@@ -2017,4 +2019,13 @@ body.is-modal-open {
     background: var(--lq-success-bg);
     border: 1px solid var(--lq-success-border);
     color: var(--lq-success-text);
+}
+
+/* Escáner: lista para elegir tarjeta cuando el cliente (buscado por correo o teléfono)
+   tiene varias en el negocio, una por programa (`scan.html.twig`, `cardChoices`). */
+.scan-choice-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
 }

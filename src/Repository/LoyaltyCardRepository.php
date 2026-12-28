@@ -290,45 +290,58 @@ class LoyaltyCardRepository extends ServiceEntityRepository
         return $results;
     }
 
+    /** Máximo de tarjetas que devuelve el escáner al buscar por correo o teléfono. */
+    public const SCAN_IDENTIFIER_MAX_CARDS = 20;
+
     /**
-     * Busca la tarjeta más reciente del negocio cuyo cliente coincide por correo o teléfono
-     * (escáner manual de `/dashboard/escanear` cuando el texto no es un token de tarjeta).
+     * Tarjetas del negocio cuyo cliente coincide por correo o teléfono, de la más reciente a la
+     * más antigua (escáner manual de `/dashboard/escanear` cuando el texto no es un token).
+     *
+     * Devuelve TODAS (hasta `SCAN_IDENTIFIER_MAX_CARDS`): un cliente puede tener una tarjeta por
+     * cada programa del negocio. Antes solo se devolvía la más reciente y las demás no se podían
+     * sellar desde el escáner sin el QR; ahora, si hay varias, el escáner muestra una lista para
+     * elegir (ver `BusinessDashboardController::scan`).
      *
      * Primero resuelve el cliente con los índices UNIQUE de `customer.email`/`customer.phone`
-     * (sin LOWER(): la collation ya ignora mayúsculas) y después su tarjeta con
-     * `idx_card_business_customer`. Antes recorría todas las tarjetas del negocio.
+     * (sin LOWER(): la collation ya ignora mayúsculas) y después sus tarjetas con
+     * `idx_card_business_customer`. Precarga el programa para pintar la lista sin N+1.
+     *
+     * @return list<LoyaltyCard>
      */
-    public function findOneByBusinessAndCustomerIdentifier(Business $business, string $identifier): ?LoyaltyCard
+    public function findByBusinessAndCustomerIdentifier(Business $business, string $identifier): array
     {
         $clean = trim($identifier);
         if ($clean === '') {
-            return null;
+            return [];
         }
 
-        $digits = str_contains($clean, '@') ? $clean : (preg_replace('/\D+/', '', $clean) ?: $clean);
+        // Teléfono normalizado a 10 dígitos sin código de país (+ respaldo tal cual), ver `PhoneNumber`.
+        $phones = CustomerRepository::phoneLookupCandidates($clean) ?: [$clean];
 
         $customerIds = $this->getEntityManager()->createQueryBuilder()
             ->select('c.id')
             ->from(Customer::class, 'c')
             ->andWhere('c.email = :email OR c.phone IN (:phones)')
             ->setParameter('email', $clean)
-            ->setParameter('phones', array_values(array_unique([$clean, $digits])))
+            ->setParameter('phones', $phones)
             ->getQuery()
             ->getSingleColumnResult();
 
         if ($customerIds === []) {
-            return null;
+            return [];
         }
 
         return $this->createQueryBuilder('lc')
+            ->addSelect('p')
+            ->innerJoin('lc.program', 'p')
             ->andWhere('lc.business = :business')
             ->andWhere('lc.customer IN (:customers)')
             ->setParameter('business', $business)
             ->setParameter('customers', $customerIds)
             ->orderBy('lc.id', 'DESC')
-            ->setMaxResults(1)
+            ->setMaxResults(self::SCAN_IDENTIFIER_MAX_CARDS)
             ->getQuery()
-            ->getOneOrNullResult();
+            ->getResult();
     }
 
     /**

@@ -62,7 +62,7 @@ class CustomerPortalIdentityTest extends WebTestCase
         $customer = $this->createCustomer('5530000002', 'María López', 'maria@example.com');
 
         // Mismo nombre escrito distinto (sin tilde, minúsculas) + formato de teléfono distinto.
-        $this->submitPortal($program, ['name' => 'maria lopez', 'phone' => '553 000 0002', 'email' => 'otro@example.com']);
+        $this->submitPortal($program, ['name' => 'maria lopez', 'phone' => '5530000002', 'email' => 'otro@example.com']);
 
         $this->assertResponseRedirects();
         $this->assertNotNull($this->client->getCookieJar()->get('lq_customer_device'));

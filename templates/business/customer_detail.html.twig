@@ -10,7 +10,7 @@
 {% block title %}{{ customer.name }} — Clientes{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261227">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261228b">
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261209">
 {% endblock %}
 
@@ -52,7 +52,7 @@
                 </div>
                 <div class="dash-field">
                     <span class="dash-label">Sexo</span>
-                    <p class="dash-input" style="background:var(--lq-bg-subtle);">{{ customer.sex ?: 'No proporcionado' }}</p>
+                    <p class="dash-input" style="background:var(--lq-bg-subtle);">{{ customer.sexLabel ?: 'No proporcionado' }}</p>
                 </div>
                 <div class="dash-field">
                     <span class="dash-label">Cumpleaños</span>

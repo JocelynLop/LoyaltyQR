@@ -131,7 +131,7 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(length: 120, nullable: true)]
     private ?string $cardSubtitle = null;
 
-    /** Código de país (lada) por defecto para construir enlaces `wa.me` de WhatsApp (ej. `52`). */
+    /** Código de país por defecto para construir enlaces `wa.me` de WhatsApp (ej. `52`). */
     #[ORM\Column(length: 6, options: ['default' => '52'])]
     private string $whatsappCountryCode = '52';
 

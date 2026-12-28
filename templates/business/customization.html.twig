@@ -13,7 +13,7 @@
 {% block title %}Personalización — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261227">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261228b">
     <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261227c">
 {% endblock %}
 
@@ -297,7 +297,7 @@
 
                     <div class="dash-form-grid">
                         <div class="dash-field">
-                            <label for="waCountryCode" class="dash-label">Lada / Código de país por defecto</label>
+                            <label for="waCountryCode" class="dash-label">Código de país para WhatsApp (México: 52)</label>
                             <input type="text" id="waCountryCode" name="whatsappCountryCode" value="{{ business.whatsappCountryCode }}" placeholder="52" maxlength="6" class="dash-input">
                         </div>
 

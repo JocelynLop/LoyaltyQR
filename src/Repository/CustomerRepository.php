@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Entity\Customer;
+use App\Util\PhoneNumber;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -16,26 +17,49 @@ class CustomerRepository extends ServiceEntityRepository
         parent::__construct($registry, Customer::class);
     }
 
+    /**
+     * Busca por teléfono. Lo escrito se normaliza a 10 dígitos sin código de país (`PhoneNumber`), así
+     * `+52 229 123 4567`, `229-123-4567` y `2291234567` encuentran al mismo cliente.
+     * `phoneLookupCandidates()` conserva además el valor tal cual por si existe algún registro
+     * antiguo guardado antes de esa regla.
+     */
     public function findOneByPhone(string $phone): ?Customer
     {
-        $clean = trim($phone);
-        if ($clean === '') {
+        $candidates = self::phoneLookupCandidates($phone);
+        if ($candidates === []) {
             return null;
         }
 
-        $found = $this->findOneBy(['phone' => $clean]);
-        if ($found !== null) {
-            return $found;
+        return $this->createQueryBuilder('c')
+            ->andWhere('c.phone IN (:phones)')
+            ->setParameter('phones', $candidates)
+            // Si hubiera un registro antiguo con código de país junto al de 10 dígitos, gana el de 10.
+            ->orderBy('LENGTH(c.phone)', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    /**
+     * Valores de `customer.phone` con los que se busca un teléfono escrito por alguien:
+     * su forma normalizada de 10 dígitos y, como respaldo, el texto/dígitos tal cual.
+     * Vacío si es un correo o no trae dígitos.
+     *
+     * @return list<string>
+     */
+    public static function phoneLookupCandidates(string $raw): array
+    {
+        $clean = trim($raw);
+        if ($clean === '' || str_contains($clean, '@')) {
+            return [];
         }
 
-        if (!str_contains($clean, '@')) {
-            $digits = preg_replace('/\D+/', '', $clean) ?? '';
-            if ($digits !== '' && $digits !== $clean) {
-                return $this->findOneBy(['phone' => $digits]);
-            }
+        $digits = preg_replace('/\D+/', '', $clean) ?? '';
+        if ($digits === '') {
+            return [];
         }
 
-        return null;
+        return array_values(array_unique(array_filter([PhoneNumber::normalize($digits), $digits, $clean])));
     }
 
     /** Busca un cliente por correo sin distinguir mayúsculas/minúsculas. */

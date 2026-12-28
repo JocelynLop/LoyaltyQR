@@ -32,7 +32,8 @@ class AdminBusinessController extends AbstractController
     private const PER_PAGE = 20;
 
     /**
-     * Listado de negocios (20 por página, orden alfabético, búsqueda por nombre/usuario/correo).
+     * Listado de negocios (20 por página, orden alfabético, búsqueda por nombre/usuario/correo
+     * o número de cuenta `LQ-00001`, que se muestra bajo el nombre).
      *
      * Rendimiento (2026-12-27): la página se corta en SQL (`COUNT` + `LIMIT`), ya no cargando
      * todos los negocios para hacer `array_slice`, y los conteos de programas activos y
@@ -51,7 +52,9 @@ class AdminBusinessController extends AbstractController
 
         $qb = $businessRepository->createQueryBuilder('b');
         if ($search !== '') {
-            $qb->andWhere('b.businessName LIKE :q OR b.username LIKE :q OR b.email LIKE :q')
+            // También por número de cuenta (`LQ-00001`): es la referencia que el negocio pone en
+            // sus transferencias, así el admin lo ubica directo al revisar un pago.
+            $qb->andWhere('b.businessName LIKE :q OR b.username LIKE :q OR b.email LIKE :q OR b.customerNumber LIKE :q')
                 ->setParameter('q', '%' . addcslashes($search, '%_') . '%');
         }
 

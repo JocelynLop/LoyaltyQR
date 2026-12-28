@@ -12,7 +12,7 @@
 {% block title %}Clientes Inactivos — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261227">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261228b">
 {% endblock %}
 
 {% block body %}
@@ -82,7 +82,7 @@
                 <input type="hidden" name="_token" value="{{ csrf_token('whatsapp_template') }}">
                 <div class="dash-form-grid">
                     <div class="dash-field">
-                        <label for="inactCountryCode" class="dash-label">Código de país (lada)</label>
+                        <label for="inactCountryCode" class="dash-label">Código de país para WhatsApp (México: 52)</label>
                         <input type="text" id="inactCountryCode" name="whatsappCountryCode" value="{{ business.whatsappCountryCode }}" placeholder="52" maxlength="6" class="dash-input">
                     </div>
                     <div class="dash-field dash-field--full">

@@ -14,7 +14,7 @@ use App\Entity\LoyaltyCard;
  * - Generar SVG seguro para los sellos completados.
  * - Interpolar variables dinámicas en la plantilla de recordatorio de WhatsApp
  *   (`{cliente}`, `{negocio}`, `{programa}`, `{sellos}`, `{meta}`, `{faltan}`, `{premio}`).
- * - Normalizar números telefónicos con lada/código de país y construir enlaces `https://wa.me/...`.
+ * - Normalizar números telefónicos con código de país y construir enlaces `https://wa.me/...`.
  * - Validar colores hexadecimales `#rrggbb`.
  */
 class BrandThemeService

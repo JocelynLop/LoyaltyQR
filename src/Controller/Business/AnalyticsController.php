@@ -3,6 +3,7 @@
 namespace App\Controller\Business;
 
 use App\Entity\Business;
+use App\Entity\Customer;
 use App\Repository\LoyaltyCardRepository;
 use App\Repository\StampTransactionRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -91,11 +92,13 @@ class AnalyticsController extends AbstractController
         $sexCounts = ['Mujer' => 0, 'Hombre' => 0, 'Otro' => 0, 'No especificado' => 0];
         if ($showSexChart) {
             foreach ($aggregates['sexCounts'] as $row) {
-                $label = match ($row['sex']) {
-                    'female', 'Mujer' => 'Mujer',
-                    'male', 'Hombre' => 'Hombre',
-                    null, '' => 'No especificado',
-                    default => 'Otro',
+                // El registro guarda `F`/`M`/`O` (antes este match esperaba `female`/`male` y todos
+                // los clientes caían en "Otro"); `normalizeSex()` acepta ambos formatos.
+                $label = match (Customer::normalizeSex($row['sex'])) {
+                    'F' => 'Mujer',
+                    'M' => 'Hombre',
+                    'O' => 'Otro',
+                    default => ($row['sex'] === null || trim($row['sex']) === '') ? 'No especificado' : 'Otro',
                 };
                 $sexCounts[$label] += $row['total'];
             }
