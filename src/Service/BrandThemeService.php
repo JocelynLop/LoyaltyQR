@@ -299,7 +299,7 @@ class BrandThemeService
      */
     public function resolveOnBrandTextColor(?string $primaryHex, ?string $secondaryHex = null): string
     {
-        $primary = $this->isValidHexColor($primaryHex) ? $primaryHex : '#1e3a8a';
+        $primary = $this->isValidHexColor($primaryHex) ? $primaryHex : Business::DEFAULT_PRIMARY_COLOR;
         $yiq = $this->colorYiq($primary);
 
         if ($this->isValidHexColor($secondaryHex)) {

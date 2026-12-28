@@ -24,6 +24,9 @@
     --lq-bg-page: #f4f5f7;
     --lq-bg-surface: #ffffff;
     --lq-bg-subtle: #f8fafc;
+    /* Anillo sutil para superficies rellenas con el color de marca: con una marca casi igual
+       al fondo (blanca en claro, Negro Ónix en oscuro) el botón no se pierde. */
+    --lq-brand-ring: rgb(15 23 42 / 0.16);
     --lq-text-primary: #0f172a;
     --lq-text-secondary: #475569;
     --lq-text-muted: #64748b;
@@ -62,6 +65,7 @@
        más oscuridad): si se queda más oscuro que la superficie que lo contiene, un hover
        o un panel "subtle" se vuelve imperceptible contra fondos ya casi negros. */
     --lq-bg-subtle: #1e293b;
+    --lq-brand-ring: rgb(255 255 255 / 0.22);
     /* Color de marca de RESPALDO cuando no hay negocio en contexto (panel admin, páginas
        sin negocio puntual): `base.html.twig` solo fija `--lq-brand-color` inline cuando
        SÍ hay un negocio, así que este valor es el único que ven esas páginas. El navy
@@ -482,6 +486,7 @@ video {
     height: 38px;
     border-radius: 10px;
     background: var(--lq-brand-color, #0f172a);
+    box-shadow: inset 0 0 0 1px var(--lq-brand-ring);
     color: var(--lq-on-brand, #ffffff);
     display: flex;
     align-items: center;
@@ -522,6 +527,7 @@ video {
     border-radius: 999px;
     border: none;
     background: var(--lq-brand-color, #0f172a);
+    box-shadow: inset 0 0 0 1px var(--lq-brand-ring);
     color: var(--lq-on-brand, #ffffff);
     font-size: 13px;
     font-weight: 700;

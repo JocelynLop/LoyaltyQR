@@ -12,6 +12,7 @@ use App\Repository\RewardProgramRepository;
 use App\Repository\StampTransactionRepository;
 use App\Security\CustomerDeviceAuthenticator;
 use App\Service\CustomerDeviceService;
+use App\Service\PlanLimitService;
 use App\Service\PublicUrlService;
 use App\Service\QrCodeService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -19,6 +20,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -31,7 +33,10 @@ use Symfony\Component\Routing\Attribute\Route;
  * Gestiona las cuatro experiencias principales orientadas al cliente final:
  * 1. `/p/{token}` (`programPortal`): entrada al escanear el QR de un negocio. Identidad
  *    por teléfono (global, no por negocio): si el teléfono ya existe se reutiliza esa
- *    cuenta y solo se emite la tarjeta del programa si hacía falta.
+ *    cuenta SOLO si el nombre coincide con el registrado (`CustomerRepository::nameMatches`,
+ *    misma regla que `/acceso`); sus datos nunca se sobrescriben, solo se completan los
+ *    vacíos. Antes de emitir tarjeta se valida `PlanLimitService` (límite del plan y
+ *    negocio suspendido/vencido).
  * 2. `/mi-tarjeta` (`lookup`): "Mis negocios y tarjetas" del cliente autenticado.
  * 3. `/negocio/{id}/cliente` (`businessCustomerLookup`): igual pero acotado a un negocio.
  * 4. `/tarjeta/{cardToken}` (`showCard`) y `/tarjeta/{cardToken}/historial` (`cardHistory`):
@@ -40,6 +45,9 @@ use Symfony\Component\Routing\Attribute\Route;
  */
 class CustomerPortalController extends AbstractController
 {
+    /** Mensaje al cliente cuando el plan del negocio llegó a su límite (sin exponer detalles del plan). */
+    private const CUSTOMER_LIMIT_MESSAGE = 'Este negocio no está aceptando clientes nuevos en este momento. Si ya tienes una tarjeta aquí, usa el mismo WhatsApp con el que te registraste.';
+
     #[Route('/p/{token}', name: 'app_program_public', methods: ['GET', 'POST'])]
     public function programPortal(
         string $token,
@@ -50,6 +58,8 @@ class CustomerPortalController extends AbstractController
         EntityManagerInterface $em,
         CustomerDeviceService $deviceService,
         Security $security,
+        PlanLimitService $planLimitService,
+        RateLimiterFactory $customerLoginLimiter,
     ): Response {
         $program = $programRepository->findOneBy(['qrToken' => $token]);
         if (!$program || !$program->isActive()) {
@@ -61,6 +71,16 @@ class CustomerPortalController extends AbstractController
         // Ya autenticado (dispositivo recordado u otra sesión activa): solo abre/emite su tarjeta.
         $existingCustomer = $this->getUser();
         if ($existingCustomer instanceof Customer) {
+            if (!$planLimitService->canAcceptCustomer($business, $existingCustomer)) {
+                return $this->render('customer/program_portal.html.twig', [
+                    'business' => $business,
+                    'program' => $program,
+                    'error' => self::CUSTOMER_LIMIT_MESSAGE,
+                    'formData' => ['name' => '', 'phone' => '', 'email' => '', 'sex' => '', 'birthMonth' => '', 'birthDay' => ''],
+                    'limitReached' => true,
+                ]);
+            }
+
             $card = $this->findOrCreateCard($em, $cardRepository, $business, $existingCustomer, $program);
 
             return $this->redirectToRoute('app_customer_card', ['cardToken' => $card->getCardToken()]);
@@ -98,26 +118,43 @@ class CustomerPortalController extends AbstractController
                 } else {
                     $customer = $customerRepository->findOneByPhone($phone);
 
-                    if ($email !== '') {
+                    // WhatsApp ya registrado: el nombre es la prueba de identidad (misma regla que
+                    // `/acceso`). Sin esto, conocer el teléfono de alguien bastaba para entrar a su
+                    // cuenta y sobrescribirle el nombre. Los fallos consumen el limitador de `/acceso`.
+                    if ($customer !== null && !$customerRepository->nameMatches($customer, $name)) {
+                        $error = $customerLoginLimiter->create($request->getClientIp())->consume(1)->isAccepted()
+                            ? 'Este WhatsApp ya está registrado con otro nombre. Escribe tu nombre tal como lo registraste, o entra desde "¿Ya tienes cuenta?".'
+                            : 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
+                    }
+
+                    if ($error === null && $email !== '') {
                         $emailOwner = $customerRepository->findOneByEmailCaseInsensitive($email);
                         if ($emailOwner !== null && ($customer === null || $emailOwner->getId() !== $customer->getId())) {
                             $error = 'Ese correo ya está registrado con otro WhatsApp. Usa el WhatsApp con el que te registraste originalmente.';
                         }
                     }
 
+                    // Antes de crear/actualizar nada: si es cliente nuevo para el negocio y el plan
+                    // ya está lleno, no se crea ni el `Customer` ni la tarjeta.
+                    if ($error === null && !$planLimitService->canAcceptCustomer($business, $customer)) {
+                        $error = self::CUSTOMER_LIMIT_MESSAGE;
+                    }
+
                     if ($error === null) {
+                        // Cliente existente: nunca se sobrescriben sus datos, solo se completan los
+                        // que estén vacíos (el nombre ya coincide, así que tampoco se toca).
                         if ($customer === null) {
                             $customer = new Customer();
                             $customer->setPhone($phone);
+                            $customer->setName($name);
                         }
-                        $customer->setName($name);
-                        if ($email !== '') {
+                        if ($email !== '' && $customer->getEmail() === null) {
                             $customer->setEmail($email);
                         }
-                        if ($sex !== '') {
+                        if ($sex !== '' && $customer->getSex() === null) {
                             $customer->setSex($sex);
                         }
-                        if ($birthMonth >= 1 && $birthDay >= 1) {
+                        if ($birthMonth >= 1 && $birthDay >= 1 && $customer->getBirthMonth() === null) {
                             $customer->setBirthDate($birthMonth, $birthDay);
                         }
 

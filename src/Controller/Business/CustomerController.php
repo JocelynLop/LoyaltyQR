@@ -99,7 +99,6 @@ class CustomerController extends AbstractController
             $tier = $tierService->classify(
                 $entry['cards'],
                 $bounds['firstTxAt'] ?? null,
-                $bounds['lastTxAt'] ?? null,
             );
             $rows[] = [
                 'customer' => $entry['customer'],
@@ -220,7 +219,6 @@ class CustomerController extends AbstractController
         $tier = $tierService->classify(
             $cards,
             $bounds['firstTxAt'] ?? null,
-            $bounds['lastTxAt'] ?? null,
         );
 
         return $this->render('business/customer_detail.html.twig', [

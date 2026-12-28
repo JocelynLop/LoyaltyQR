@@ -7,6 +7,9 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    # Comprobantes de pago: FUERA de public/ (pueden traer datos bancarios). Solo el admin
+    # los abre, vía Admin\SubscriptionController::proof().
+    app.payment_proofs_dir: '%kernel.project_dir%/var/uploads/payment_proofs'
 
 services:
     # default configuration for services in *this* file
@@ -21,3 +24,8 @@ services:
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
+
+when@test:
+    parameters:
+        # Carpeta propia de los tests (AdminSubscriptionTest la vacía al terminar).
+        app.payment_proofs_dir: '%kernel.project_dir%/var/test/payment_proofs'

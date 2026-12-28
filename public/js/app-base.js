@@ -192,4 +192,41 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     });
+
+    // Selector de archivo en español. El texto del botón nativo ("Choose File" / "No file
+    // chosen") lo pone el navegador según SU idioma y no se puede cambiar con CSS, así que
+    // cada `input.dash-input--file` se envuelve con un botón y una etiqueta propios. El input
+    // real sigue en el DOM (solo oculto visualmente): conserva foco por teclado, `required`,
+    // el envío del formulario y los listeners `change` de otros scripts (vista previa de
+    // Personalización). Sin JS se ve el control nativo, que también funciona.
+    document.querySelectorAll('input[type="file"].dash-input--file').forEach((input) => {
+        if (!input.id || input.closest('.lq-file')) {
+            return;
+        }
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'lq-file';
+        input.parentNode.insertBefore(wrapper, input);
+        wrapper.appendChild(input);
+        input.classList.add('lq-file-input');
+
+        const button = document.createElement('label');
+        button.className = 'lq-file-btn';
+        button.htmlFor = input.id;
+        button.textContent = 'Elegir archivo';
+
+        const name = document.createElement('span');
+        name.className = 'lq-file-name';
+        name.setAttribute('aria-live', 'polite');
+
+        wrapper.append(button, name);
+
+        const paint = () => {
+            const file = input.files && input.files[0];
+            name.textContent = file ? file.name : 'Ningún archivo seleccionado';
+            wrapper.classList.toggle('has-file', Boolean(file));
+        };
+        input.addEventListener('change', paint);
+        paint();
+    });
 });

@@ -15,7 +15,7 @@
 
 {% block page_stylesheets %}
     {% include 'customer/_pwa_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261227c">
 {% endblock %}
 
 {% block body %}
@@ -55,7 +55,7 @@
         <section class="cust-card">
             <p class="cust-panel-intro">
                 Obtén tu tarjeta digital en segundos para acumular sellos en <strong>{{ business.businessName }}</strong>.
-                Si ya tienes cuenta con este WhatsApp, solo se abrirá tu tarjeta.
+                Si ya tienes cuenta, escribe tu nombre y WhatsApp tal como los registraste y se abrirá tu tarjeta.
             </p>
 
             {% if error %}
@@ -64,6 +64,7 @@
                 </div>
             {% endif %}
 
+            {% if not (limitReached ?? false) %}
             <form method="post" class="cust-form">
                 <input type="hidden" name="_token" value="{{ csrf_token('customer_portal_' ~ program.qrToken) }}">
 
@@ -149,6 +150,7 @@
                     Obtener mi tarjeta
                 </button>
             </form>
+            {% endif %}
 
             <div class="cust-footer-links">
                 <a href="{{ path('app_customer_access') }}" class="cust-link">

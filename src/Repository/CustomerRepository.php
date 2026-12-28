@@ -76,16 +76,24 @@ class CustomerRepository extends ServiceEntityRepository
         }
 
         $customer = $this->findOneByIdentifier($identifier);
-        if ($customer === null) {
-            return null;
-        }
-
-        $storedName = $this->normalizeNameForComparison((string) $customer->getName());
-        if ($storedName === '' || $storedName !== $normalizedInput) {
+        if ($customer === null || !$this->nameMatches($customer, $name)) {
             return null;
         }
 
         return $customer;
+    }
+
+    /**
+     * ¿El nombre escrito coincide con el registrado? (ignora mayúsculas, tildes y espacios
+     * repetidos). Única regla de "prueba de identidad" del cliente: la usan `/acceso` y el
+     * portal del QR (`/p/{token}`) cuando el WhatsApp ya existe.
+     */
+    public function nameMatches(Customer $customer, string $name): bool
+    {
+        $input = $this->normalizeNameForComparison($name);
+        $stored = $this->normalizeNameForComparison((string) $customer->getName());
+
+        return $input !== '' && $stored !== '' && $input === $stored;
     }
 
     private function normalizeNameForComparison(string $name): string

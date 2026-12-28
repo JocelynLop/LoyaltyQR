@@ -8,7 +8,9 @@ use App\Repository\LoyaltyCardRepository;
 use App\Repository\PaymentSettingsRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -45,6 +47,27 @@ class SubscriptionController extends AbstractController
         return $this->render('admin/subscriptions.html.twig', [
             'rows' => $rows,
         ]);
+    }
+
+    /**
+     * Sirve el comprobante de pago de un negocio SOLO al admin (el archivo vive fuera de
+     * `public/`, en `%app.payment_proofs_dir%`). `basename()` impide salir de la carpeta.
+     */
+    #[Route('/suscripciones/{id}/comprobante', name: 'app_admin_subscription_proof', methods: ['GET'])]
+    public function proof(Business $business): BinaryFileResponse
+    {
+        $filename = basename((string) $business->getPaymentProofPath());
+        $path = rtrim((string) $this->getParameter('app.payment_proofs_dir'), '/\\') . DIRECTORY_SEPARATOR . $filename;
+        if ($filename === '' || !is_file($path)) {
+            throw $this->createNotFoundException('Comprobante no encontrado.');
+        }
+
+        $response = new BinaryFileResponse($path);
+        $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_INLINE, $filename);
+        $response->setPrivate();
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+
+        return $response;
     }
 
     #[Route('/suscripciones/{id}/pagado', name: 'app_admin_subscription_mark_paid', methods: ['POST'])]

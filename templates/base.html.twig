@@ -37,19 +37,19 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ asset('css/app-base.css') }}?v=20261212">
+    <link rel="stylesheet" href="{{ asset('css/app-base.css') }}?v=20261227">
     {% block page_stylesheets %}{% endblock %}
 </head>
 <body
     class="lq-body"
     {% if business is defined and business %}
-    style="--lq-brand-color: {{ business.primaryColor ?: '#0f172a' }}; --lq-brand-secondary: {{ business.secondaryColor ?: 'color-mix(in srgb, var(--lq-brand-color) 65%, #0f172a)' }}; --lq-on-brand: {{ lq_on_brand_color(business.primaryColor, business.secondaryColor) }};"
+    style="--lq-brand-color: {{ business.brandColor }}; --lq-brand-secondary: {{ business.brandSecondaryColor }}; --lq-on-brand: {{ lq_on_brand_color(business.brandColor, business.brandSecondaryColor) }};"
     {% endif %}
 >
     {% include '_theme_toggle.html.twig' %}
     {% block body %}{% endblock %}
 
-    <script src="{{ asset('js/app-base.js') }}?v=20261209"></script>
+    <script src="{{ asset('js/app-base.js') }}?v=20261227"></script>
     {% block page_javascripts %}{% endblock %}
 </body>
 </html>

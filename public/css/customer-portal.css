@@ -32,7 +32,9 @@
         var(--lq-brand-color) 0%,
         var(--lq-brand-secondary, color-mix(in srgb, var(--lq-brand-color) 65%, #0f172a)) 100%
     );
-    color: #ffffff;
+    /* Igual que `.loyalty-hero`: con un color de marca claro (ej. blanco) `--lq-on-brand`
+       pasa a casi-negro para que el texto del banner no se pierda contra su fondo. */
+    color: var(--lq-on-brand, #ffffff);
     border-radius: var(--lq-radius-lg);
     padding: 22px;
     box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--lq-brand-color) 45%, rgba(15, 23, 42, 0.35));
@@ -43,6 +45,10 @@
 
 .cust-brand-banner--dark,
 .loyalty-hero--dark {
+    /* Fondo oscuro fijo sin importar la marca: el texto va siempre en blanco aunque la
+       marca sea clara (si no, `--lq-on-brand` lo volvería casi-negro sobre negro). */
+    --lq-on-brand: #ffffff;
+    color: #ffffff;
     background: linear-gradient(145deg, #0f172a 0%, #1e293b 100%) !important;
     border: 1px solid color-mix(in srgb, var(--lq-brand-color) 55%, #334155);
     box-shadow: 0 16px 32px -12px rgba(15, 23, 42, 0.55) !important;
@@ -56,7 +62,9 @@
 .cust-brand-banner--light,
 .loyalty-hero--light {
     background: #ffffff !important;
-    color: var(--lq-text-primary) !important;
+    /* Fondo blanco fijo también en modo oscuro: texto oscuro fijo, no el del tema. */
+    --lq-on-brand: #0f172a;
+    color: #0f172a !important;
     border: 1px solid var(--lq-border-color);
     border-top: 6px solid var(--lq-brand-color);
     box-shadow: var(--lq-shadow-card) !important;
@@ -199,9 +207,9 @@
     justify-content: center;
     font-size: 16px;
     font-weight: 700;
-    background: rgba(255, 255, 255, 0.2);
-    color: #ffffff;
-    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: color-mix(in srgb, var(--lq-on-brand, #ffffff) 20%, transparent);
+    color: var(--lq-on-brand, #ffffff);
+    border: 1px solid color-mix(in srgb, var(--lq-on-brand, #ffffff) 28%, transparent);
 }
 
 .cust-brand-avatar--dark {
@@ -236,8 +244,8 @@
 }
 
 .cust-program-highlight {
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: color-mix(in srgb, var(--lq-on-brand, #ffffff) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--lq-on-brand, #ffffff) 22%, transparent);
     border-radius: var(--lq-radius-md);
     padding: 14px 16px;
     display: flex;
@@ -273,7 +281,7 @@
     text-align: center;
     padding: 8px 10px;
     border-radius: var(--lq-radius-sm);
-    background: rgba(255, 255, 255, 0.18);
+    background: color-mix(in srgb, var(--lq-on-brand, #ffffff) 18%, transparent);
 }
 
 .cust-goal-num {
@@ -414,7 +422,8 @@
 
 .biz-scan-btn--stamp {
     background: var(--lq-brand-color);
-    color: #ffffff;
+    color: var(--lq-on-brand, #ffffff);
+    box-shadow: inset 0 0 0 1px var(--lq-brand-ring);
 }
 
 .biz-scan-btn--redeem {
@@ -481,7 +490,8 @@
     border: 0;
     border-radius: var(--lq-radius-md);
     background: var(--lq-brand-color);
-    color: #ffffff;
+    color: var(--lq-on-brand, #ffffff);
+    box-shadow: inset 0 0 0 1px var(--lq-brand-ring);
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
@@ -628,7 +638,8 @@
     height: 38px;
     border-radius: 10px;
     background: var(--lq-brand-color);
-    color: #ffffff;
+    color: var(--lq-on-brand, #ffffff);
+    box-shadow: inset 0 0 0 1px var(--lq-brand-ring);
     font-size: 13px;
     font-weight: 700;
     display: inline-flex;
@@ -702,6 +713,7 @@
 .cust-progress-fill {
     height: 100%;
     background: var(--lq-brand-color);
+    box-shadow: inset 0 0 0 1px var(--lq-brand-ring);
     border-radius: 999px;
     transition: width 0.25s ease;
 }
@@ -898,7 +910,7 @@
     border-color: var(--lq-brand-color);
     background: var(--lq-brand-color);
     color: var(--lq-on-brand, #ffffff);
-    box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--lq-brand-color) 65%, transparent);
+    box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--lq-brand-color) 65%, transparent), inset 0 0 0 1px var(--lq-brand-ring);
 }
 
 .stamp-check {
@@ -1586,4 +1598,32 @@
     font-size: 12px;
     font-weight: 600;
     color: #fca5a5;
+}
+
+/*
+ * Texto con color de marca sobre la superficie del panel (enlaces, botón copiar,
+ * delta de canje). El color de marca es libre: un negro sobre el panel oscuro o un
+ * blanco sobre el claro quedaría ilegible. Con color relativo se conserva el tono
+ * y se limita solo la luminosidad según el tema; los navegadores sin soporte se
+ * quedan con `color: var(--lq-brand-color)` de cada regla.
+ */
+@supports (color: oklch(from red l c h)) {
+    .cust-link,
+    .cust-mini-link,
+    .card-copy-btn,
+    .card-history-delta.is-negative {
+        color: oklch(from var(--lq-brand-color) min(l, 0.5) c h);
+    }
+
+    :root[data-theme="dark"] :is(.cust-link, .cust-mini-link, .card-copy-btn, .card-history-delta.is-negative) {
+        color: oklch(from var(--lq-brand-color) max(l, 0.8) c h);
+    }
+
+    /* Estilo "claro": fondo blanco fijo en ambos temas, así que siempre se oscurece. */
+    .cust-brand-banner--light .cust-brand-avatar,
+    .loyalty-hero--light .loyalty-hero-avatar,
+    .cust-brand-banner--light .cust-program-goal,
+    .loyalty-hero--light .loyalty-redeem-badge {
+        color: oklch(from var(--lq-brand-color) min(l, 0.5) c h);
+    }
 }

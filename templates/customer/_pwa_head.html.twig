@@ -8,15 +8,15 @@
     (`PwaController`: color de marca + logotipo o iniciales) para que "Agregar a pantalla
     de inicio" desde SU tarjeta instale un icono con su marca, no uno genérico. Sin un
     negocio puntual (`/acceso`, o `/mi-tarjeta` cuando el cliente tiene tarjetas en varios
-    negocios) cae al manifest genérico de `public/manifest.webmanifest`.
+    negocios) cae al manifest genérico (ruta `app_manifest`, `/manifest.webmanifest`).
 #}
 {% set pwaBusiness = (business is defined and business) ? business : ((scopedBusiness is defined and scopedBusiness) ? scopedBusiness : null) %}
 {% if pwaBusiness %}
     <link rel="manifest" href="{{ path('app_business_manifest', { id: pwaBusiness.id }) }}">
-    <meta name="theme-color" content="{{ pwaBusiness.primaryColor ?: '#0f172a' }}">
+    <meta name="theme-color" content="{{ pwaBusiness.brandColor }}">
     <link rel="apple-touch-icon" href="{{ path('app_business_pwa_icon', { id: pwaBusiness.id, size: 192 }) }}">
 {% else %}
-    <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+    <link rel="manifest" href="{{ path('app_manifest') }}">
     <meta name="theme-color" content="#0f172a">
     <link rel="apple-touch-icon" href="{{ asset('icons/icon-192.png') }}">
 {% endif %}

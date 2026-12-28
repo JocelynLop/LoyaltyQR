@@ -77,6 +77,14 @@ class LoyaltyCard
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $redeemCodeExpiresAt = null;
 
+    /**
+     * Intentos fallidos con el código vigente. Al llegar a
+     * `BusinessDashboardController::REDEEM_CODE_MAX_ATTEMPTS` el código se invalida y hay
+     * que generar otro (evita adivinar el código de 6 dígitos por fuerza bruta).
+     */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $redeemCodeAttempts = 0;
+
     /** Fecha y hora de emisión de la tarjeta. */
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
@@ -251,6 +259,27 @@ class LoyaltyCard
     {
         $this->redeemCode = null;
         $this->redeemCodeExpiresAt = null;
+        $this->redeemCodeAttempts = 0;
+
+        return $this;
+    }
+
+    /** Intentos fallidos acumulados con el código de canje vigente. */
+    public function getRedeemCodeAttempts(): int
+    {
+        return $this->redeemCodeAttempts;
+    }
+
+    /** Suma un intento fallido y devuelve el total (el controlador invalida el código al llegar al máximo). */
+    public function registerFailedRedeemAttempt(): int
+    {
+        return ++$this->redeemCodeAttempts;
+    }
+
+    /** Reinicia el contador de fallos (se llama al generar un código nuevo). */
+    public function resetRedeemCodeAttempts(): static
+    {
+        $this->redeemCodeAttempts = 0;
 
         return $this;
     }

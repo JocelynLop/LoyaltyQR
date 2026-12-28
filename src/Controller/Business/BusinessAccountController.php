@@ -5,6 +5,8 @@ namespace App\Controller\Business;
 use App\Entity\Business;
 use App\Repository\BusinessRepository;
 use App\Repository\PaymentSettingsRepository;
+use App\Repository\RewardProgramRepository;
+use App\Service\PlanLimitService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
@@ -37,6 +39,8 @@ class BusinessAccountController extends AbstractController
         Request $request,
         BusinessRepository $businessRepository,
         PaymentSettingsRepository $paymentSettingsRepository,
+        RewardProgramRepository $programRepository,
+        PlanLimitService $planLimitService,
         UserPasswordHasherInterface $passwordHasher,
         EntityManagerInterface $em,
     ): Response {
@@ -110,6 +114,10 @@ class BusinessAccountController extends AbstractController
             'paymentSettings' => $paymentSettingsRepository->getOrCreate(),
             'error' => $error,
             'tab' => $tab,
+            'usage' => [
+                'programs' => $programRepository->countActiveByBusiness($business),
+                'customers' => $planLimitService->countCustomers($business),
+            ],
         ]);
     }
 
@@ -139,7 +147,8 @@ class BusinessAccountController extends AbstractController
             return 'El comprobante no debe pesar más de 5 MB.';
         }
 
-        $uploadDir = $this->getParameter('kernel.project_dir') . '/public/uploads/payment_proofs';
+        // Fuera de public/: el comprobante solo lo sirve el admin (Admin\SubscriptionController::proof).
+        $uploadDir = (string) $this->getParameter('app.payment_proofs_dir');
         if (!is_dir($uploadDir)) {
             mkdir($uploadDir, 0775, true);
         }
@@ -151,7 +160,7 @@ class BusinessAccountController extends AbstractController
             return 'No pudimos guardar el comprobante.';
         }
 
-        $business->setPaymentProof('/uploads/payment_proofs/' . $newFilename, new \DateTimeImmutable());
+        $business->setPaymentProof($newFilename, new \DateTimeImmutable());
         $em->flush();
 
         return null;

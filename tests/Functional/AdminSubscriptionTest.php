@@ -37,6 +37,19 @@ class AdminSubscriptionTest extends WebTestCase
         static::getContainer()->get('cache.rate_limiter')->clear();
     }
 
+    /** Vacía la carpeta de comprobantes del entorno test: los tests no deben dejar archivos. */
+    protected function tearDown(): void
+    {
+        $dir = (string) static::getContainer()->getParameter('app.payment_proofs_dir');
+        foreach (glob($dir . '/*') ?: [] as $file) {
+            if (is_file($file)) {
+                unlink($file);
+            }
+        }
+
+        parent::tearDown();
+    }
+
     public function testAdminCanCreatePlanAndAssignItToBusiness(): void
     {
         $admin = $this->createAdmin('admin-plan@example.com');
@@ -115,12 +128,30 @@ class AdminSubscriptionTest extends WebTestCase
         $freshEm = static::getContainer()->get(EntityManagerInterface::class);
         $reloaded = $freshEm->getRepository(Business::class)->find($business->getId());
         $this->assertSame('pending', $reloaded->getPaymentProofStatus());
-        $this->assertNotNull($reloaded->getPaymentProofPath());
+        $filename = (string) $reloaded->getPaymentProofPath();
+        $this->assertMatchesRegularExpression('/^biz-\d+-[0-9a-f]{16}\.png$/', $filename, 'Se guarda solo el nombre, no una URL pública.');
 
         unlink($tmpFile);
 
+        // El archivo vive fuera de public/ (carpeta propia del entorno test) y no es accesible por URL.
+        $proofsDir = (string) static::getContainer()->getParameter('app.payment_proofs_dir');
+        $this->assertFileExists($proofsDir . '/' . $filename);
+        $this->assertStringNotContainsString('public', $proofsDir);
+        $this->assertFileDoesNotExist(static::getContainer()->getParameter('kernel.project_dir') . '/public/uploads/payment_proofs/' . $filename);
+
+        // Un negocio no puede abrir la ruta del admin.
+        $this->client->request('GET', '/admin/suscripciones/' . $business->getId() . '/comprobante');
+        $this->assertResponseStatusCodeSame(302);
+
         $admin = $this->createAdmin('admin-marcapagado@example.com');
         $this->client->loginUser($admin, 'admin');
+
+        // El admin sí lo abre, en línea y sin caché pública.
+        $this->client->request('GET', '/admin/suscripciones/' . $business->getId() . '/comprobante');
+        $this->assertResponseIsSuccessful();
+        $this->assertResponseHeaderSame('Content-Type', 'image/png');
+        $this->assertStringContainsString('inline', (string) $this->client->getResponse()->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('private', (string) $this->client->getResponse()->headers->get('Cache-Control'));
 
         $this->client->request('GET', '/admin/suscripciones');
         $this->assertResponseIsSuccessful();
@@ -141,7 +172,7 @@ class AdminSubscriptionTest extends WebTestCase
     public function testAdminCanRejectPaymentProofWithReason(): void
     {
         $business = $this->createBusiness('negocio-rechazo@example.com');
-        $business->setPaymentProof('/uploads/payment_proofs/fake.png', new \DateTimeImmutable());
+        $business->setPaymentProof('fake.png', new \DateTimeImmutable());
         $this->em->flush();
 
         $admin = $this->createAdmin('admin-rechazo@example.com');

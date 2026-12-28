@@ -6,3 +6,11 @@ framework:
             policy: 'sliding_window'
             limit: 5
             interval: '15 minutes'
+
+        # Generación de códigos de canje por tarjeta (BusinessDashboardController::generateRedeemCode).
+        # Junto con el máximo de intentos por código impide adivinar el código de 6 dígitos
+        # regenerándolo una y otra vez.
+        redeem_code_generation:
+            policy: 'sliding_window'
+            limit: 5
+            interval: '15 minutes'

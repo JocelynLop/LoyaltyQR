@@ -40,7 +40,10 @@ class StampTransaction
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $note = null;
 
-    /** Fecha del movimiento (almacenada normalizada a medianoche `00:00:00`). */
+    /**
+     * Fecha y hora real del movimiento. Los registros anteriores al 2026-12-27 quedaron
+     * truncados a medianoche (`00:00:00`): las vistas los muestran sin hora.
+     */
     #[ORM\Column]
     private ?\DateTimeImmutable $createdAt = null;
 
@@ -103,13 +106,12 @@ class StampTransaction
     }
 
     /**
-     * Establece la fecha de la transacción normalizada a las 00:00:00 (granularidad diaria).
-     *
-     * Nota: el orden cronológico dentro del mismo día se resuelve secundariamente por `id DESC`.
+     * Establece la fecha y hora del movimiento. Las consultas por día/mes y la regla de
+     * "1 sello por día" usan rangos `[inicio, fin)`, así que funcionan con la hora completa.
      */
     public function setCreatedAt(\DateTimeImmutable $createdAt): static
     {
-        $this->createdAt = $createdAt->setTime(0, 0, 0);
+        $this->createdAt = $createdAt;
 
         return $this;
     }

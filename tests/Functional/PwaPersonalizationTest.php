@@ -72,6 +72,44 @@ class PwaPersonalizationTest extends WebTestCase
         $this->assertStringContainsString('/negocio/' . $business->getId() . '/icon-512.png', $manifest['icons'][1]['src']);
     }
 
+    public function testBusinessWithoutColorShowsTheSameDefaultEverywhere(): void
+    {
+        // Negocio recién dado de alta por el admin: sin color elegido.
+        $business = $this->createBusiness('pwa-sin-color@example.com', 'Sin Color', null);
+        $program = $this->createProgram($business);
+        $default = Business::DEFAULT_PRIMARY_COLOR;
+
+        // Lo que ve el cliente en el portal del QR...
+        $this->client->request('GET', '/p/' . $program->getQrToken());
+        $this->assertStringContainsString('--lq-brand-color: ' . $default . ';', (string) $this->client->getResponse()->getContent());
+
+        // ...el manifest de la PWA...
+        $this->client->request('GET', '/negocio/' . $business->getId() . '/manifest.webmanifest');
+        $manifest = json_decode((string) $this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame($default, $manifest['theme_color']);
+
+        // ...y la vista previa / selector de Personalización coinciden.
+        $this->client->loginUser($business);
+        $crawler = $this->client->request('GET', '/dashboard/personalizacion');
+        $this->assertSame($default, $crawler->filter('input[name="primaryColor"]')->attr('value'));
+    }
+
+    public function testManifestsAreServedWithManifestContentType(): void
+    {
+        $business = $this->createBusiness('pwa-mime@example.com', 'Café Mime', '#ff0000');
+
+        $this->client->request('GET', '/negocio/' . $business->getId() . '/manifest.webmanifest');
+        $this->assertResponseHeaderSame('Content-Type', 'application/manifest+json');
+
+        // Manifest genérico (antes archivo estático servido como text/plain por algunos servidores).
+        $this->client->request('GET', '/manifest.webmanifest');
+        $this->assertResponseIsSuccessful();
+        $this->assertResponseHeaderSame('Content-Type', 'application/manifest+json');
+        $generic = json_decode((string) $this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame('Loyalty QR', $generic['short_name']);
+        $this->assertSame('/mi-tarjeta', $generic['start_url']);
+    }
+
     public function testIconWithoutLogoRendersBrandColorBackground(): void
     {
         $business = $this->createBusiness('pwa-sinlogo@example.com', 'Barbería Norte', '#112233');
@@ -178,7 +216,7 @@ class PwaPersonalizationTest extends WebTestCase
         $this->assertStringContainsString('href="/negocio/' . $business->getId() . '/manifest.webmanifest"', $scopedContent);
     }
 
-    private function createBusiness(string $email, string $businessName, string $primaryColor): Business
+    private function createBusiness(string $email, string $businessName, ?string $primaryColor): Business
     {
         $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
 

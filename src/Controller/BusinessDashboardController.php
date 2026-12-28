@@ -19,6 +19,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -40,6 +41,9 @@ class BusinessDashboardController extends AbstractController
 {
     /** Validez del código aleatorio de verificación enviado por WhatsApp (5 minutos). */
     public const REDEEM_CODE_TTL_SECONDS = 300;
+
+    /** Intentos fallidos permitidos por código de canje antes de invalidarlo. */
+    public const REDEEM_CODE_MAX_ATTEMPTS = 5;
     /**
      * Pantalla principal del dashboard: KPIs (incluido el conteo de programas, con link a
      * `programs()`) y la tabla de tarjetas emitidas a clientes (con actualización en vivo).
@@ -65,7 +69,7 @@ class BusinessDashboardController extends AbstractController
 
         return $this->render('business/dashboard.html.twig', [
             'business' => $business,
-            'programCount' => count($snapshot['programs']),
+            'programCount' => $snapshot['activeProgramCount'],
             'cards' => $snapshot['cards'],
             'todayMovementsCount' => $snapshot['todayMovementsCount'],
             'inactiveCount' => $snapshot['inactiveCount'],
@@ -167,7 +171,7 @@ class BusinessDashboardController extends AbstractController
             'changed' => true,
             'signature' => $snapshot['signature'],
             'stats' => [
-                'programs' => count($snapshot['programs']),
+                'programs' => $snapshot['activeProgramCount'],
                 'cards' => count($snapshot['cards']),
                 'todayMovements' => $snapshot['todayMovementsCount'],
                 'inactive' => $snapshot['inactiveCount'],
@@ -188,6 +192,7 @@ class BusinessDashboardController extends AbstractController
      *
      * @return array{
      *     programs: list<\App\Entity\RewardProgram>,
+     *     activeProgramCount: int,
      *     cards: list<LoyaltyCard>,
      *     todayMovementsCount: int,
      *     inactiveCount: int,
@@ -203,6 +208,8 @@ class BusinessDashboardController extends AbstractController
         EntityManagerInterface $em,
     ): array {
         $programs = $programRepository->findBy(['business' => $business], ['id' => 'DESC']);
+        // Solo los activos cuentan en el resumen (los archivados no ocupan lugar del plan).
+        $activeProgramCount = count(array_filter($programs, static fn (\App\Entity\RewardProgram $p): bool => $p->isActive()));
         $cards = $cardRepository->findBy(['business' => $business], ['id' => 'DESC']);
 
         $healed = false;
@@ -228,7 +235,7 @@ class BusinessDashboardController extends AbstractController
         $now = new \DateTimeImmutable();
         $stampedTodayMap = [];
         $signatureParts = [
-            'p:' . count($programs),
+            'p:' . $activeProgramCount,
             'tm:' . count($todayTransactions),
             'in:' . count($inactiveCards),
         ];
@@ -253,6 +260,7 @@ class BusinessDashboardController extends AbstractController
 
         return [
             'programs' => $programs,
+            'activeProgramCount' => $activeProgramCount,
             'cards' => $cards,
             'todayMovementsCount' => count($todayTransactions),
             'inactiveCount' => count($inactiveCards),
@@ -937,6 +945,10 @@ class BusinessDashboardController extends AbstractController
      * Genera un código aleatorio de 6 dígitos con validez de 5 minutos para autorizar el
      * canje de una tarjeta completa, y construye el enlace `wa.me` con el mensaje
      * predeterminado dirigido al WhatsApp registrado del cliente.
+     *
+     * Límite anti-abuso: máximo 5 códigos por tarjeta cada 15 minutos (limitador
+     * `redeem_code_generation`, clave `card_{id}`); al excederlo responde `429` en JSON o un
+     * flash de error. Cada código nuevo reinicia el contador de intentos fallidos.
      */
     #[Route('/dashboard/card/{id}/redeem-code', name: 'app_business_card_redeem_code', methods: ['POST'])]
     public function generateRedeemCode(
@@ -944,6 +956,7 @@ class BusinessDashboardController extends AbstractController
         Request $request,
         EntityManagerInterface $em,
         BrandThemeService $brandThemeService,
+        RateLimiterFactory $redeemCodeGenerationLimiter,
     ): Response {
         $isJson = $request->isXmlHttpRequest()
             || str_contains((string) $request->headers->get('Accept', ''), 'application/json');
@@ -971,6 +984,16 @@ class BusinessDashboardController extends AbstractController
 
         $cardId = $card->getId();
         $ttlSeconds = self::REDEEM_CODE_TTL_SECONDS;
+
+        if (!$redeemCodeGenerationLimiter->create('card_' . $cardId)->consume(1)->isAccepted()) {
+            $message = 'Generaste demasiados códigos para esta tarjeta. Espera unos minutos antes de generar otro.';
+            if ($isJson) {
+                return $this->json(['ok' => false, 'error' => $message], Response::HTTP_TOO_MANY_REQUESTS);
+            }
+            $this->addFlash('error', $message);
+
+            return $redirectUrl ? $this->redirect($redirectUrl) : $this->redirectToRoute('app_business_dashboard');
+        }
 
         $result = $em->wrapInTransaction(static function (EntityManagerInterface $txEm) use ($cardId, $ttlSeconds, $business, $brandThemeService): array {
             /** @var LoyaltyCard|null $lockedCard */
@@ -1002,6 +1025,7 @@ class BusinessDashboardController extends AbstractController
 
             $lockedCard->setRedeemCode($code);
             $lockedCard->setRedeemCodeExpiresAt($expiresAt);
+            $lockedCard->resetRedeemCodeAttempts();
 
             $whatsapp = $brandThemeService->buildRedeemCodeWhatsappPayload($business, $lockedCard, $code);
 
@@ -1055,6 +1079,8 @@ class BusinessDashboardController extends AbstractController
      * - Comparación en tiempo constante (`hash_equals`) del `reward_token` enviado contra el activo.
      * - Validación obligatoria del código aleatorio de 6 dígitos enviado por WhatsApp al cliente,
      *   verificando que coincida y que no haya superado su ventana de 5 minutos.
+     * - Máximo `REDEEM_CODE_MAX_ATTEMPTS` (5) códigos incorrectos: al llegar al límite el código
+     *   se invalida y el negocio debe generar y enviar uno nuevo (impide adivinarlo por fuerza bruta).
      * - Al canjear: reinicia `currentStamps = 0`, suma 1 a `redeemedCount`, limpia `rewardToken`
      *   y `redeemCode`/`redeemCodeExpiresAt`, vuelve `status = 'active'`, actualiza fechas y
      *   registra `StampTransaction` (`type = 'redeem'`).
@@ -1127,9 +1153,24 @@ class BusinessDashboardController extends AbstractController
             }
 
             if ($submittedRedeemCode === '' || !hash_equals($expectedRedeemCode, $submittedRedeemCode)) {
+                // Cada fallo cuenta; al llegar al máximo el código se invalida (la transacción
+                // se confirma igual, así que el contador y la invalidación persisten).
+                $attempts = $lockedCard->registerFailedRedeemAttempt();
+                if ($attempts >= self::REDEEM_CODE_MAX_ATTEMPTS) {
+                    $lockedCard->clearRedeemCode();
+
+                    return [
+                        'ok' => false,
+                        'message' => sprintf('Código incorrecto %d veces: el código quedó invalidado. Genera uno nuevo y envíalo por WhatsApp.', self::REDEEM_CODE_MAX_ATTEMPTS),
+                    ];
+                }
+
                 return [
                     'ok' => false,
-                    'message' => 'Código de verificación incorrecto. Confirma el código que recibió el cliente en su WhatsApp.',
+                    'message' => sprintf(
+                        'Código de verificación incorrecto. Confirma el código que recibió el cliente en su WhatsApp (te quedan %d intento(s)).',
+                        self::REDEEM_CODE_MAX_ATTEMPTS - $attempts,
+                    ),
                 ];
             }
 
