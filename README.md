@@ -12,17 +12,18 @@ Sistema web de **tarjetas digitales de lealtad por sellos y códigos QR** diseñ
 - **Login de negocios** (`/login`) y acceso unificado desde `/`: acceso por usuario y contraseña con CSRF, rate limiting, configuración autónoma en primer ingreso (`/negocio/configurar`) y recuperación mediante clave propia de 4 caracteres (`/negocio/recuperar`).
 - **Cuenta y seguridad del negocio** (`/dashboard/cuenta`): datos de la cuenta, cambio de usuario/contraseña/clave con ícono de mostrar/ocultar y validación en vivo de reglas (longitud, dígito), y pestaña separada de **suscripción** (plan activo, uso contra los límites del plan —p. ej. `3 / 10 clientes`— con aviso al llegar al tope, y subida de comprobante de pago).
 - **Límites del plan aplicados de verdad**: el límite de programas activos se valida al crear y al reactivar; el de clientes, en el portal del QR (`PlanLimitService`). Un cliente que ya tiene tarjeta en el negocio nunca se bloquea; un negocio **suspendido o vencido** no acepta clientes nuevos.
-- **Panel con pestañas de primer nivel**: "Resumen" (KPIs y tabla operativa en vivo cada 3.5 s vía `/dashboard/live-data`), **"Programas"** (`/dashboard/programas`, creación/edición/archivado, regla 1 sello/día y QR grande descargable en PNG) y **"Clientes"** (`/dashboard/clientes`, cartera del negocio, ficha individual, configuración de datos de registro y acceso a "Gráficas").
+- **Panel con pestañas de primer nivel**: "Resumen" (KPIs y tabla operativa en vivo cada 3.5 s vía `/dashboard/live-data`, con búsqueda y paginación de 10 en 10 resueltas en el servidor), **"Programas"** (`/dashboard/programas`, creación/edición/archivado, regla 1 sello/día y QR grande descargable en PNG) y **"Clientes"** (`/dashboard/clientes`, cartera del negocio, ficha individual, configuración de datos de registro y acceso a "Gráficas").
 - **Clasificación automática de clientes por negocio (`Nuevo` / `Frecuente` / `Leal`)**: cuenta los meses que cada cliente lleva **como cliente de ese negocio**, desde su alta ahí (primera tarjeta o movimiento) hasta hoy. Quien dejó de venir se detecta en *Inactivos*:
   - **Nuevo**: menos de 1 mes como cliente.
   - **Frecuente**: 1 a 2 meses como cliente.
   - **Leal**: 3 o más meses como cliente.
-  Incluye filtros por categoría con contadores y buscador en `/dashboard/clientes`, además del badge en `/dashboard/clientes/{id}`.
+  Incluye filtros por categoría con contadores, buscador y paginación de 50 en 50 en `/dashboard/clientes`, además del badge en `/dashboard/clientes/{id}`.
 - **Analíticas de clientes** (`/dashboard/analiticas`, dentro de "Clientes"): KPIs históricos y series diarias (altas, sellos, canjes) por periodo de 30/90/365 días, con gráficas Chart.js (vendorizado, sin CDN).
 - **Códigos QR automáticos y descargables**: cada programa genera un QR SVG en el dashboard y una descarga PNG de alta resolución (`/program/{id}/qr/download`), resolviendo automáticamente la URL pública cuando se usa un túnel HTTPS (Cloudflare Tunnel, ngrok) o dominio real.
 - **Escáner QR, barra Modo negocio y canje verificado por WhatsApp (5 minutos)** (`/dashboard/escanear`, Resumen, Ficha de cliente y `/tarjeta/{cardToken}`): lectura desde cámara (`BarcodeDetector`), búsqueda por URL/token/correo/teléfono, suma de `+1 Sello` y **canje de recompensas** protegido con bloqueo pesimista (`PESSIMISTIC_WRITE`), `reward_token` de un solo uso y **código aleatorio de 6 dígitos enviado al WhatsApp registrado del cliente (`POST /dashboard/card/{id}/redeem-code`, validez 5 minutos con contador en vivo)**. Anti fuerza bruta: el código se invalida tras 5 intentos incorrectos y solo se pueden generar 5 códigos por tarjeta cada 15 minutos.
 - **Historial de movimientos** (`/dashboard/movimientos`): fecha **y hora real** de cada sello/canje, filtros por día, mes o historial completo, por tipo (`earn`/`redeem`), programa y búsqueda.
-- **Reactivación de clientes inactivos por WhatsApp** (`/dashboard/inactivos`): detecta tarjetas sin actividad (1 a 365 días, atajos de 7 a 90), genera enlaces `wa.me` con plantilla e interpolación de variables (`{cliente}`, `{negocio}`, `{programa}`, `{sellos}`, `{meta}`, `{faltan}`, `{premio}`) y registra envíos.
+- **Reactivación de clientes inactivos por WhatsApp** (`/dashboard/inactivos`): detecta tarjetas sin actividad (1 a 365 días, atajos de 7 a 90), genera enlaces `wa.me` con plantilla e interpolación de variables (`{cliente}`, `{negocio}`, `{programa}`, `{sellos}`, `{meta}`, `{faltan}`, `{premio}`) y registra envíos. Lista paginada de 50 en 50, de más a menos días inactivo.
+- **Rendimiento con muchos clientes**: índices compuestos por negocio/tarjeta + fecha, `stamp_transaction.business_id` desnormalizado, totales en SQL y listas paginadas en el servidor. Con 20,000 tarjetas en un negocio el Resumen pasó de 12 s a 0.15 s (detalle en [docs/DOCUMENTACION.md](docs/DOCUMENTACION.md), sección 3 "Índices y rendimiento").
 - **Personalización visual con vista previa fiel, contraste automático y autoguardado** (`/dashboard/personalizacion`): logotipo, foto de portada (estilo `photo`), colores de marca, paletas predefinidas, 6 estilos de tarjeta, 10 íconos de sello, 4 formas de casilla y subtítulo; guarda por AJAX y calcula automáticamente el color de texto legible sobre el color de marca (fórmula YIQ). Sin color elegido se usa el mismo predeterminado en todas partes (`Business::getBrandColor()`, `#1e3a8a`), y los colores extremos (negro, blanco) siguen siendo legibles en modo claro y oscuro.
 - **PWA propia por negocio**: cada negocio tiene su propio manifest (nombre, color; servido como `application/manifest+json`, igual que el genérico `/manifest.webmanifest`) y su propio ícono generado con GD (logotipo centrado o iniciales), para que "Agregar a pantalla de inicio" instale un ícono con SU marca.
 
@@ -51,7 +52,7 @@ Sistema web de **tarjetas digitales de lealtad por sellos y códigos QR** diseñ
 | --- | --- |
 | Lenguaje | PHP >= 8.2 (probado en PHP 8.2.12 / XAMPP Windows) |
 | Framework | Symfony 7.4 |
-| ORM y Migraciones | Doctrine ORM 3.8 + Doctrine Migrations 3.7 (13 migraciones) |
+| ORM y Migraciones | Doctrine ORM 3.8 + Doctrine Migrations 3.7 (16 migraciones) |
 | Base de datos | MariaDB 10.4 / MySQL (`utf8mb4`) |
 | Generación QR | `chillerlan/php-qrcode` ^6.0 (SVG Data URI y PNG vía GD) |
 | Gráficas | Chart.js 4.4.9 (vendorizado en `public/js/vendor/`, sin CDN) |
@@ -128,7 +129,7 @@ LoyaltyQR/
 ├── config/                        # Configuración Symfony (security, framework, rate_limiter, doctrine, routes, services)
 ├── docs/
 │   └── DOCUMENTACION.md           # Documentación técnica completa, estado actual y hoja de ruta (al día)
-├── migrations/                    # 15 migraciones Doctrine (esquema completo hasta Version20261227233509)
+├── migrations/                    # 16 migraciones Doctrine (esquema completo hasta Version20261228034755)
 ├── public/
 │   ├── css/                       # app-base, admin, analytics, customer-portal, dashboard, legal, login, program-new
 │   ├── js/                        # app-base, analytics, customer-portal, dashboard, login, program-new, redeem-verification, vendor/chart.umd.min.js
@@ -162,6 +163,8 @@ LoyaltyQR/
 - **No existe contraseña de cliente**: `/acceso` valida nombre completo + correo o teléfono y emite la cookie `lq_customer_device` (180 días). Las rutas `/acceso/confirmar/{token}`, `/acceso/vincular` y `/dashboard/vincular-cliente` se conservan solo como redirecciones legadas.
 - **Doble verificación al canjear premios**: todo canje requiere `reward_token` válido y un código aleatorio de 6 dígitos enviado al WhatsApp del cliente (`POST /dashboard/card/{id}/redeem-code`, validez de 5 minutos).
 - **Comprobantes de pago en despliegue**: viven en `var/uploads/payment_proofs/` (no en `public/`). La migración `Version20261227233509` solo ajusta la BD; los archivos existentes de `public/uploads/payment_proofs/` deben moverse a mano.
+- **Migración de rendimiento `Version20261228034755`**: agrega `stamp_transaction.business_id` y lo rellena desde `loyalty_card` antes de volverlo obligatorio, así que es segura con datos existentes (con 549,000 movimientos tardó ~22 s). En el código, ese campo lo asigna solo `StampTransaction::setLoyaltyCard()`.
+- **MySQL en producción**: subir `innodb_buffer_pool_size` (XAMPP trae 16M) para que los índices quepan en memoria.
 - **Dos firewalls separados**: `AdminAuthenticator` (`/admin`) y `BusinessAuthenticator` + `CustomerDeviceAuthenticator` (`main`) son independientes a propósito.
 - **`--lq-ui-accent` vs `--lq-brand-color`**: el acento de la interfaz propia del panel de negocio y el color de marca de la tarjeta del cliente están separados para que el color de marca no rompa el contraste del panel.
 - **El banner de instalación a pantalla de inicio** no tiene cobertura automatizada (`beforeinstallprompt` no se dispara en PHPUnit/WebTestCase); se verifica manualmente en un túnel HTTPS.

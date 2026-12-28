@@ -241,7 +241,8 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
      *
      * @var Collection<int, RewardProgram>
      */
-    #[ORM\OneToMany(targetEntity: RewardProgram::class, mappedBy: 'business')]
+    // EXTRA_LAZY: `->count()` hace un COUNT en SQL en vez de cargar toda la colección.
+    #[ORM\OneToMany(targetEntity: RewardProgram::class, mappedBy: 'business', fetch: 'EXTRA_LAZY')]
     private Collection $rewardPrograms;
 
     /**
@@ -249,7 +250,7 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
      *
      * @var Collection<int, LoyaltyCard>
      */
-    #[ORM\OneToMany(targetEntity: LoyaltyCard::class, mappedBy: 'business')]
+    #[ORM\OneToMany(targetEntity: LoyaltyCard::class, mappedBy: 'business', fetch: 'EXTRA_LAZY')]
     private Collection $loyaltyCards;
 
     public function __construct()

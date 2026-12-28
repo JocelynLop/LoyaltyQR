@@ -372,7 +372,8 @@ class CustomerPortalController extends AbstractController
         }
 
         $perPage = 20;
-        $total = count($transactionRepository->findBy(['loyaltyCard' => $card]));
+        // COUNT en SQL (antes cargaba todos los movimientos de la tarjeta solo para contarlos).
+        $total = $transactionRepository->count(['loyaltyCard' => $card]);
         $totalPages = max(1, (int) ceil($total / $perPage));
         $page = min($totalPages, max(1, $request->query->getInt('page', 1)));
 

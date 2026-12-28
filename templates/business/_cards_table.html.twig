@@ -2,9 +2,15 @@
     Parcial de la tabla de tarjetas de clientes del negocio.
     Se incluye tanto en la carga inicial (`dashboard.html.twig`) como en la respuesta JSON
     del endpoint `/dashboard/live-data` para refrescar la tabla en vivo sin recargar la página.
-    Variables requeridas: `cards` (listado de LoyaltyCard) y `stampedTodayMap` (mapa id => bool).
+    Variables requeridas: `cards` (la página visible de LoyaltyCard) y `stampedTodayMap` (mapa id => bool).
+    Opcional: `search` (texto buscado), para distinguir "sin resultados" de "sin clientes".
 #}
-{% if cards is empty %}
+{% if cards is empty and search|default('') != '' %}
+    <div class="dash-empty">
+        <p class="dash-empty-title lq-font-display">No se encontraron clientes con ese criterio</p>
+        <p class="dash-empty-desc">Prueba con otro nombre, correo, teléfono o programa.</p>
+    </div>
+{% elseif cards is empty %}
     <div class="dash-empty">
         <p class="dash-empty-title lq-font-display">Todavía no hay clientes con tarjeta activa</p>
         <p class="dash-empty-desc">Cuando los clientes se registren escaneando tu código QR aparecerán aquí automáticamente.</p>

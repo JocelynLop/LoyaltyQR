@@ -54,7 +54,7 @@ c:\xampp\htdocs\loyalty_qr\
 │   └── services.yaml                # Autowiring y autoconfiguración de `App\`
 ├── docs/
 │   └── DOCUMENTACION.md             # Este documento
-├── migrations/                      # 13 migraciones Doctrine (esquema completo hasta 2026-12-17)
+├── migrations/                      # 16 migraciones Doctrine (esquema completo hasta 2026-12-27)
 ├── public/
 │   ├── css/
 │   │   ├── app-base.css             # Tokens `--lq-*`, modo oscuro, modales, pestañas, validación pw, banner PWA
@@ -261,10 +261,11 @@ erDiagram
     STAMP_TRANSACTION {
         int id PK
         int loyalty_card_id FK
+        int business_id FK "copia de loyalty_card.business_id"
         int stamps_delta
         string type "earn|redeem"
         string note
-        datetime created_at "normalizada a 00:00:00"
+        datetime created_at "hora real"
     }
 ```
 
@@ -281,7 +282,43 @@ Además existe `ADMIN_USER` (`id`, `email` UK, `password`, `name`, `created_at`)
 | `selector:validator` | `CustomerDevice` (cookie `lq_customer_device`) | `16 bytes hex : 32 bytes hex`, **180 días** | Cookie de dispositivo recordado del cliente. En BD solo se guarda `sha256(validator)`. |
 | `recoveryKeyHash` | `Business` | 4 caracteres alfanuméricos (`password_hash()`) | Clave que el negocio fija en `/negocio/configurar` para recuperar su contraseña sin intervención del admin. 5 intentos fallidos bloquean la cuenta (`accountLocked`). |
 
-### Cronología de migraciones (`migrations/` — 15 ejecutadas, 0 pendientes)
+### Índices y rendimiento (optimización del 27 de diciembre de 2026)
+
+Pensado para que el panel no se degrade cuando un negocio tiene miles de clientes y la plataforma cientos de negocios. Se midió con una BD de carga desechable (300 negocios, 50,000 clientes, 54,900 tarjetas, 549,000 movimientos; el negocio grande con 20,000 tarjetas).
+
+| Índice | Tabla (columnas) | Para qué |
+| --- | --- | --- |
+| `idx_tx_business_created` | `stamp_transaction (business_id, created_at)` | Movimientos, Analíticas y "Movimientos hoy" filtran por negocio + rango de fechas sin unir todas las tarjetas. |
+| `idx_tx_card_created` | `stamp_transaction (loyalty_card_id, created_at)` | Primer/último movimiento de una tarjeta (Clientes, Inactivos), "¿ya selló hoy?" e historial de la tarjeta. |
+| `idx_card_business_customer` | `loyalty_card (business_id, customer_id)` | Clientes distintos del negocio (límite del plan, lista de Clientes, panel de suscripciones), índice cubriente. |
+| índices simples de FK | `business_id`, `loyalty_card_id`, etc. | Doctrine (DBAL) exige uno propio por FK aunque un compuesto lo cubra; se conservan (costo mínimo en escritura). |
+
+Decisiones y reglas a respetar:
+- **`stamp_transaction.business_id`** es desnormalizado: lo asigna solo `StampTransaction::setLoyaltyCard()` (una tarjeta nunca cambia de negocio). Toda consulta "del negocio" filtra por `s.business`, no por `lc.business`.
+- **Sin `LOWER()` en búsquedas ni logins**: las columnas usan collation `utf8mb4_general_ci`, que ya ignora mayúsculas; `LOWER(col)` impedía usar los índices UNIQUE de usuario, correo y teléfono.
+- **Búsqueda de Movimientos por cliente**: primero se resuelven los ids de tarjetas que coinciden y luego `loyalty_card_id IN (...)`; el optimizador no puede estimar un `LIKE '%texto%'` y elegía recorrer todo el periodo (ver docblock de `StampTransactionRepository`).
+- **Colecciones `EXTRA_LAZY`** (`Business::rewardPrograms/loyaltyCards`, `Customer::loyaltyCards`, `LoyaltyCard::transactions`): `->count()` hace `COUNT` en SQL en vez de cargar la colección.
+- **Listas paginadas en el servidor**: Resumen (10 tarjetas, `BusinessDashboardController::DASHBOARD_CARDS_PER_PAGE`), Clientes (50, `CustomerController::PER_PAGE`), Inactivos (50, `INACTIVE_PER_PAGE`) y Admin › Negocios (20). Parcial reutilizable `templates/business/_pagination.html.twig`.
+- **Totales con agregaciones SQL**: Movimientos (`findDailySummaryForBusiness`, `GROUP BY DATE(created_at)`; solo se hidratan los movimientos de los 7 días de la página), Analíticas (`LoyaltyCardRepository::findAnalyticsForBusiness`), conteos del admin agrupados por negocio (`countByBusinessIds`, `countActiveByBusinessIds`, `countDistinctCustomersByBusinessIds`).
+
+Resultado con 20,000 tarjetas en un negocio (antes → después, mismo HTML en las páginas sin paginación nueva):
+
+| Página | Tiempo | Consultas |
+| --- | --- | --- |
+| Resumen y su polling `live-data` (cada 3.5 s) | 12.2 s → 0.15 s | 10,005 → 9 |
+| Clientes | 4.0 s → 0.4 s | 3 → 3 |
+| Analíticas (365 días) | 9.8 s → 0.6 s | 3 → 7 |
+| Inactivos | 2.5 s → 0.3 s | 3 → 4 |
+| Movimientos "Todo" | 12.0 s → 6.0 s | 3 → 4 |
+| Movimientos con búsqueda | 130 ms → 60 ms | 3 → 6 |
+| Admin › Negocios | 844 ms → 13 ms | 42 → 5 |
+| Admin › Suscripciones | 246 ms → 172 ms | 302 → 3 |
+
+En Movimientos el SQL ya tarda ~0.2 s; el resto es dibujar todos los movimientos de cada día de la página (la carga de prueba tenía 21,450 en un solo día). Ver pendiente en 9.C.
+
+> **Producción:** XAMPP trae `innodb_buffer_pool_size = 16M`. En el servidor real conviene subirlo (idealmente al tamaño de los datos + índices, p. ej. 512M–1G) para que los índices vivan en memoria.
+
+### Cronología de migraciones (`migrations/` — 16 ejecutadas, 0 pendientes)
 1. `Version20261130180920.php` / `Version20261130180941.php`: permiten `NULL` en `business.description` y `business.contact_info`.
 2. `Version20261130202838.php`: añade `card_token`, `program_id` en `loyalty_card` y `qr_token` en `reward_program`.
 3. `Version20261201212432.php`: agrega personalización de marca y WhatsApp en `business` y columnas de ciclo de vida en `loyalty_card`.
@@ -294,6 +331,7 @@ Además existe `ADMIN_USER` (`id`, `email` UK, `password`, `name`, `created_at`)
 10. `Version20261217190000.php`: elimina las tablas legadas `customer_magic_link` y `customer_link_request` tras pasar al acceso directo `/acceso`.
 11. `Version20261227233138.php`: añade `loyalty_card.redeem_code_attempts` (`INT DEFAULT 0`) para invalidar el código de canje tras 5 intentos fallidos.
 12. `Version20261227233509.php` (solo datos): deja en `business.payment_proof_path` únicamente el nombre del archivo (antes `/uploads/payment_proofs/...`). **En despliegue hay que mover físicamente** los comprobantes de `public/uploads/payment_proofs/` a `var/uploads/payment_proofs/`.
+13. `Version20261228034755.php`: añade `stamp_transaction.business_id` (nullable → rellenado desde `loyalty_card` → `NOT NULL` + FK) y los índices `idx_tx_business_created`, `idx_tx_card_created` e `idx_card_business_customer`. Segura con datos existentes; con 549,000 movimientos tardó ~22 s.
 
 ---
 
@@ -335,7 +373,7 @@ Además existe `ADMIN_USER` (`id`, `email` UK, `password`, `name`, `created_at`)
 | --- | --- | --- | --- | --- |
 | `GET` | `/dashboard` | `app_business_dashboard` | `BusinessDashboardController::index` | Resumen: KPIs y tabla operativa de tarjetas con actualización en vivo y modal de canje por WhatsApp. |
 | `GET` | `/dashboard/programas` | `app_business_programs` | `BusinessDashboardController::programs` | Sección dedicada de programas con QR grande, descarga PNG, edición, archivado y toggle de regla diaria. |
-| `GET` | `/dashboard/live-data` | `app_business_dashboard_live` | `BusinessDashboardController::liveData` | Endpoint JSON para polling cada 3.5 s (firma SHA-1 `?since=`, incluye estado de `redeemCode` activo). |
+| `GET` | `/dashboard/live-data` | `app_business_dashboard_live` | `BusinessDashboardController::liveData` | Endpoint JSON para polling cada 3.5 s (firma SHA-1 `?since=`, incluye estado de `redeemCode` activo) y para la búsqueda/paginación de la tabla del Resumen (`?q=`, `?page=`). |
 | `GET` | `/dashboard/clientes` | `app_business_clients` | `Business\CustomerController::list` | Cartera de clientes del negocio (1 fila por cliente), buscador, clasificación automática (`Nuevo` / `Frecuente` / `Leal`), filtros por categoría (`?tier=all\|new\|frequent\|loyal`) y pestaña de configuración de registro (`?tab=configuracion`). |
 | `POST` | `/dashboard/clientes/configuracion` | `app_business_customer_settings_update` | `Business\CustomerController::updateSettings` | Guarda qué campos pide el negocio al registrar clientes (`ask_email`, `ask_sex`, `ask_birthdate`). |
 | `GET` | `/dashboard/clientes/{id}` | `app_business_customer_detail` | `Business\CustomerController::detail` | Ficha individual del cliente: datos de registro, badge de nivel (`Cliente Nuevo/Frecuente/Leal`), tarjetas en este negocio y botón **Canjear premio** con modal de código WhatsApp (incluye auto-sanación de tarjetas completas sin `rewardToken`). |
@@ -443,7 +481,9 @@ stateDiagram-v2
 
 ### 5.4 Actualización en vivo del dashboard ("En vivo")
 - `buildDashboardSnapshot()` genera una firma SHA-1 combinando conteo de programas, movimientos del día, inactivos y estado de cada tarjeta (`id:currentStamps:redeemedCount:status:stampedToday:activeRedeemExpiresTs:customerName`).
-- `dashboard.js` consulta `GET /dashboard/live-data?since=<firma>` cada **3.5 s** (solo con pestaña visible).
+- `dashboard.js` consulta `GET /dashboard/live-data?since=<firma>&page=<n>&q=<texto>` cada **3.5 s** (solo con pestaña visible). La firma incluye los KPIs, la búsqueda, la página y las filas visibles, así que el polling respeta la página/búsqueda en la que está el usuario.
+- La tabla está **paginada y filtrada en el servidor** (10 tarjetas por página, más recientes primero; busca por nombre, correo, teléfono o programa con debounce de 300 ms). El JSON devuelve `stats` (el KPI `cards` es el total del negocio), `pagination` {page, totalPages, matched, perPage, search} y `cardsHtml`. Las respuestas viejas (otra búsqueda/página) se descartan, y solo se resaltan con `.is-new-row` las tarjetas que llegan por el polling.
+- "Auto-sanación" de premios: solo se cargan las tarjetas que alcanzaron sus sellos y aún no están en `reward_ready` (`LoyaltyCardRepository::findNeedingRewardHealing`).
 - El modal de verificación de canje (`#redeemVerifyModal`) vive **fuera** de `#dashCardsLiveContainer` y los botones `.js-open-redeem-modal` usan delegación de eventos en `document`, de modo que el refresco automático nunca interrumpe al empleado mientras captura el código de 6 dígitos.
 
 ### 5.5 Personalización visual, contraste automático y autoguardado
@@ -481,7 +521,7 @@ Implementada en los 4 puntos desde donde un negocio puede canjear un premio:
   4. Al confirmar, reinicia `currentStamps = 0`, incrementa `redeemedCount`, limpia `rewardToken` y `redeemCode`/`redeemCodeExpiresAt`, cambia `status = 'active'` y registra `StampTransaction` (`type = 'redeem'`, nota `'Recompensa canjeada (código WhatsApp verificado)'`).
 
 ### 5.8 Reactivación de clientes inactivos por WhatsApp
-- `LoyaltyCardRepository::findInactiveForBusiness()` detecta tarjetas sin actividad (`1..365` días, botones rápidos 7/15/30/60/90).
+- `LoyaltyCardRepository::countInactiveForBusiness()` / `findInactivePageForBusiness()` detectan tarjetas sin actividad (`1..365` días, botones rápidos 7/15/30/60/90): último movimiento (o `last_activity_at` si no tiene) anterior al umbral, ordenadas de más a menos días inactivas, 50 por página.
 - `BrandThemeService::buildWhatsappPayload()` interpola `{cliente}`, `{negocio}`, `{programa}`, `{sellos}`, `{meta}`, `{faltan}` y `{premio}`, normaliza el teléfono con `whatsappCountryCode` (default `52`) y genera `https://wa.me/...`.
 - Al hacer clic en enviar, `dashboard.js` lanza un `POST` (`keepalive: true`) a `/dashboard/card/{id}/whatsapp-sent` para registrar `lastWhatsappSentAt`.
 
@@ -558,6 +598,11 @@ Tras integrar los PR de `develop` (rama `main`, commit `589a565`) se probó el s
 - **Input de archivo con texto del navegador ("Choose File")** → componente `.lq-file` ("Elegir archivo") en `app-base.js`.
 - Suite: `OK (98 tests, 532 assertions)`. Pendiente: correo de contacto real en las páginas legales.
 
+### Optimización de consultas e índices (27 de diciembre de 2026)
+- Migración `Version20261228034755` (`stamp_transaction.business_id` + 3 índices compuestos) y reescritura de las consultas del panel: ver **3. Índices y rendimiento**.
+- Resumen, Clientes e Inactivos paginados en el servidor; Movimientos y Analíticas con totales en SQL; admin con conteos agrupados.
+- Suite: `OK (103 tests, 577 assertions)` (nuevo `ServerPaginationTest` y prueba unitaria de `business_id`).
+
 ### Inventario de funcionalidades completadas
 - [x] Panel de administración (`/admin/*`) con firewall propio, alta/edición/suspensión con modal/borrado de negocios, reinicio de acceso, planes de suscripción, aprobación/rechazo de pagos manuales y datos bancarios.
 - [x] Comando CLI `php bin/console app:admin:create` para alta y recuperación de administradores.
@@ -594,10 +639,12 @@ Tras integrar los PR de `develop` (rama `main`, commit `589a565`) se probó el s
 1. **Verificación manual en dispositivos reales (HTTPS)**: probar el banner de instalación PWA (`beforeinstallprompt` en Android Chrome/Edge e instructivo manual en iOS Safari) y el flujo de apertura de `wa.me` + captura de código de 5 minutos desde celular real a través de un túnel HTTPS o dominio de staging.
 2. **Variables de entorno y limpieza de repositorio**:
    - Definir un `APP_SECRET` seguro en producción (en `.env` está vacío).
+   - Subir `innodb_buffer_pool_size` en MySQL/MariaDB (XAMPP trae 16M; ver 3. Índices y rendimiento).
    - Configurar `APP_ENV=prod`, caché compilado, HTTPS obligatorio y respaldos periódicos de BD + `public/uploads/{logos,covers,payment_proofs}/`.
    - Configurar `MAILER_DSN` real únicamente si en el futuro se habilitan correos salientes (hoy está en `null://null` y ningún flujo activo depende de SMTP).
    - Evaluar si mantener o retirar `composer.phar` de la raíz del repositorio.
 3. **Mejoras funcionales opcionales (siguiente etapa)**:
    - Exportación CSV/Excel de movimientos y cartera de clientes (incluyendo su nivel `Nuevo`/`Frecuente`/`Leal`).
-   - Búsqueda y paginación en tabla de tarjetas del Resumen si un negocio supera cientos de clientes activos simultáneos.
+   - ~~Búsqueda y paginación en tabla de tarjetas del Resumen~~ (resuelto el 27/12/2026, en el servidor).
+   - Paginar los movimientos **dentro de un día** en `/dashboard/movimientos` si un negocio llega a miles de movimientos diarios (hoy cada día de la página se muestra completo; el SQL ya es rápido, el costo es dibujar la tabla).
    - Integración opcional con WhatsApp Cloud API (si algún negocio quiere envío automático del código de 6 dígitos sin abrir la app de WhatsApp manualmente).

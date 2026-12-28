@@ -33,4 +33,35 @@ class RewardProgramRepository extends ServiceEntityRepository
             ->getQuery()
             ->getSingleScalarResult();
     }
+
+    /**
+     * Programas activos de varios negocios en UNA consulta (listado de negocios del admin;
+     * antes era una consulta por negocio).
+     *
+     * @param list<int> $businessIds
+     *
+     * @return array<int, int> id de negocio => programas activos
+     */
+    public function countActiveByBusinessIds(array $businessIds): array
+    {
+        if ($businessIds === []) {
+            return [];
+        }
+
+        $rows = $this->createQueryBuilder('r')
+            ->select('IDENTITY(r.business) AS businessId, COUNT(r.id) AS total')
+            ->andWhere('r.business IN (:ids)')
+            ->andWhere('r.isActive = true')
+            ->setParameter('ids', $businessIds)
+            ->groupBy('r.business')
+            ->getQuery()
+            ->getArrayResult();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[(int) $row['businessId']] = (int) $row['total'];
+        }
+
+        return $counts;
+    }
 }

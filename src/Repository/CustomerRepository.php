@@ -38,6 +38,7 @@ class CustomerRepository extends ServiceEntityRepository
         return null;
     }
 
+    /** Busca un cliente por correo sin distinguir mayúsculas/minúsculas. */
     public function findOneByEmailCaseInsensitive(string $email): ?Customer
     {
         $clean = trim($email);
@@ -46,8 +47,10 @@ class CustomerRepository extends ServiceEntityRepository
         }
 
         return $this->createQueryBuilder('c')
-            ->andWhere('LOWER(c.email) = :email')
-            ->setParameter('email', mb_strtolower($clean))
+        // Sin LOWER(): la collation de la columna (`*_ci`) ya compara sin distinguir mayúsculas,
+        // y así se usa su índice UNIQUE en vez de recorrer la tabla.
+            ->andWhere('c.email = :email')
+            ->setParameter('email', $clean)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();

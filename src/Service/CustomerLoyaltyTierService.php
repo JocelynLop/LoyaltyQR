@@ -25,7 +25,7 @@ class CustomerLoyaltyTierService
     /**
      * @param list<LoyaltyCard>      $cards     Tarjetas del cliente en el negocio evaluado.
      * @param ?\DateTimeImmutable     $firstTxAt Primera transacción del cliente en el negocio
-     *                                           (`StampTransactionRepository::findActivityBoundsByCustomerForBusiness()`).
+     *                                           (`StampTransactionRepository::findActivityBoundsForBusinessAndCustomer()`).
      * @param ?\DateTimeImmutable     $now       "Hoy" para contar los meses; `null` = ahora (inyectable en tests).
      *
      * @return array{
@@ -41,14 +41,36 @@ class CustomerLoyaltyTierService
         ?\DateTimeImmutable $firstTxAt = null,
         ?\DateTimeImmutable $now = null,
     ): array {
-        $now ??= new \DateTimeImmutable();
-        $firstAt = $firstTxAt;
-
+        $firstCardAt = null;
         foreach ($cards as $card) {
             $createdAt = $card->getCreatedAt();
-            if ($firstAt === null || $createdAt < $firstAt) {
-                $firstAt = $createdAt;
+            if ($firstCardAt === null || $createdAt < $firstCardAt) {
+                $firstCardAt = $createdAt;
             }
+        }
+
+        return $this->classifyFromDates($firstCardAt, $firstTxAt, $now);
+    }
+
+    /**
+     * Misma regla que `classify()` pero con las fechas ya calculadas (la lista de Clientes las
+     * obtiene agregadas en SQL con `LoyaltyCardRepository::findCustomerSummariesForBusiness()`,
+     * sin cargar las tarjetas como entidades).
+     *
+     * @param ?\DateTimeImmutable $firstCardAt Alta de la tarjeta más antigua del cliente en el negocio.
+     * @param ?\DateTimeImmutable $firstTxAt   Su primer movimiento en el negocio.
+     *
+     * @return array{key: string, label: string, description: string, months: int, firstAt: ?\DateTimeImmutable}
+     */
+    public function classifyFromDates(
+        ?\DateTimeImmutable $firstCardAt,
+        ?\DateTimeImmutable $firstTxAt,
+        ?\DateTimeImmutable $now = null,
+    ): array {
+        $now ??= new \DateTimeImmutable();
+        $firstAt = $firstTxAt;
+        if ($firstCardAt !== null && ($firstAt === null || $firstCardAt < $firstAt)) {
+            $firstAt = $firstCardAt;
         }
 
         $months = 0;

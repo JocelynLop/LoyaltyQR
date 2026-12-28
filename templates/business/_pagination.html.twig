@@ -1,0 +1,33 @@
+{#
+    Paginación de servidor reutilizable (Clientes, Inactivos). Las listas del panel se
+    paginan en SQL para que no crezcan con el número de clientes del negocio.
+
+    Variables:
+    - `route`       nombre de la ruta de la lista.
+    - `params`      filtros vigentes (se conservan al cambiar de página).
+    - `pagination`  {page, totalPages, total, perPage}.
+    - `itemLabel`   texto del conteo, p. ej. "clientes" (opcional).
+#}
+{% if pagination.totalPages > 1 %}
+    {% set firstItem = (pagination.page - 1) * pagination.perPage + 1 %}
+    {% set lastItem = min(pagination.page * pagination.perPage, pagination.total) %}
+    <nav class="dash-pagination" aria-label="Paginación">
+        <a
+            href="{{ path(route, params|merge({page: max(1, pagination.page - 1)})) }}"
+            class="dash-mini-btn dash-mini-btn--ghost {{ pagination.page <= 1 ? 'is-disabled' : '' }}"
+            {% if pagination.page <= 1 %}aria-disabled="true" tabindex="-1" onclick="return false;"{% endif %}
+        >
+            ← Anterior
+        </a>
+        <span class="dash-pagination-label">
+            Página {{ pagination.page }} de {{ pagination.totalPages }} · {{ firstItem }}–{{ lastItem }} de {{ pagination.total }} {{ itemLabel ?? '' }}
+        </span>
+        <a
+            href="{{ path(route, params|merge({page: min(pagination.totalPages, pagination.page + 1)})) }}"
+            class="dash-mini-btn dash-mini-btn--ghost {{ pagination.page >= pagination.totalPages ? 'is-disabled' : '' }}"
+            {% if pagination.page >= pagination.totalPages %}aria-disabled="true" tabindex="-1" onclick="return false;"{% endif %}
+        >
+            Siguiente →
+        </a>
+    </nav>
+{% endif %}

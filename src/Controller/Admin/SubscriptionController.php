@@ -31,15 +31,23 @@ class SubscriptionController extends AbstractController
     public function index(BusinessRepository $businessRepository, LoyaltyCardRepository $cardRepository): Response
     {
         $businesses = $businessRepository->createQueryBuilder('b')
+            // Plan precargado: la tabla muestra su nombre y su límite de clientes.
+            ->leftJoin('b.plan', 'pl')
+            ->addSelect('pl')
             ->andWhere('b.suspended = false')
             ->orderBy('b.businessName', 'ASC')
             ->getQuery()
             ->getResult();
 
+        // Clientes distintos de todos los negocios en UNA consulta agrupada (antes una por fila).
+        $customerCounts = $cardRepository->countDistinctCustomersByBusinessIds(
+            array_map(static fn (Business $business): int => (int) $business->getId(), $businesses),
+        );
+
         $rows = array_map(
             static fn (Business $business) => [
                 'business' => $business,
-                'customerCount' => $cardRepository->countDistinctCustomersForBusiness($business),
+                'customerCount' => $customerCounts[(int) $business->getId()] ?? 0,
             ],
             $businesses,
         );

@@ -77,7 +77,7 @@ class Customer implements UserInterface
      *
      * @var Collection<int, LoyaltyCard>
      */
-    #[ORM\OneToMany(targetEntity: LoyaltyCard::class, mappedBy: 'customer')]
+    #[ORM\OneToMany(targetEntity: LoyaltyCard::class, mappedBy: 'customer', fetch: 'EXTRA_LAZY')]
     private Collection $loyaltyCards;
 
     public function __construct()

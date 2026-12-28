@@ -489,102 +489,39 @@ document.addEventListener('DOMContentLoaded', () => {
         window.addEventListener('pagehide', stopStream);
     }
 
-    // 8. Búsqueda y paginación (lado cliente) de la tabla "Tarjetas de Clientes".
-    // Funciona sobre las filas ya renderizadas y se re-aplica cada vez que el polling "En vivo"
-    // (bloque 7) reemplaza el contenido de `#dashCardsLiveContainer`, para no pelear con el refresco automático.
-    const PAGE_SIZE = 10;
-    let cardsSearchQuery = '';
-    let cardsCurrentPage = 1;
-
-    function applyCardsFilter() {
-        const container = document.getElementById('dashCardsLiveContainer');
-        const paginationEl = document.getElementById('dashCardsPagination');
-        const countEl = document.getElementById('dashCardsSearchCount');
-        if (!container) {
-            return;
-        }
-
-        const rows = Array.from(container.querySelectorAll('tbody tr[data-card-id]'));
-        if (rows.length === 0) {
-            if (countEl) {
-                countEl.textContent = '';
-            }
-            if (paginationEl) {
-                paginationEl.innerHTML = '';
-            }
-            return;
-        }
-
-        const query = cardsSearchQuery.trim().toLowerCase();
-        const matched = query === ''
-            ? rows
-            : rows.filter((row) => row.textContent.toLowerCase().includes(query));
-
-        const totalPages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
-        if (cardsCurrentPage > totalPages) {
-            cardsCurrentPage = totalPages;
-        }
-
-        const startIdx = (cardsCurrentPage - 1) * PAGE_SIZE;
-        const visibleSet = new Set(matched.slice(startIdx, startIdx + PAGE_SIZE));
-
-        rows.forEach((row) => {
-            row.style.display = visibleSet.has(row) ? '' : 'none';
-        });
-
-        if (countEl) {
-            if (matched.length === 0) {
-                countEl.textContent = 'No se encontraron clientes con ese criterio.';
-            } else {
-                const rangeStart = startIdx + 1;
-                const rangeEnd = Math.min(startIdx + PAGE_SIZE, matched.length);
-                countEl.textContent = `Mostrando ${rangeStart}–${rangeEnd} de ${matched.length}`;
-            }
-        }
-
-        if (paginationEl) {
-            if (totalPages <= 1) {
-                paginationEl.innerHTML = '';
-            } else {
-                paginationEl.innerHTML = `
-                    <button type="button" class="dash-mini-btn dash-mini-btn--ghost" id="dashCardsPrevBtn" ${cardsCurrentPage <= 1 ? 'disabled' : ''}>← Anterior</button>
-                    <span class="dash-pagination-label">Página ${cardsCurrentPage} de ${totalPages}</span>
-                    <button type="button" class="dash-mini-btn dash-mini-btn--ghost" id="dashCardsNextBtn" ${cardsCurrentPage >= totalPages ? 'disabled' : ''}>Siguiente →</button>
-                `;
-                document.getElementById('dashCardsPrevBtn')?.addEventListener('click', () => {
-                    cardsCurrentPage = Math.max(1, cardsCurrentPage - 1);
-                    applyCardsFilter();
-                });
-                document.getElementById('dashCardsNextBtn')?.addEventListener('click', () => {
-                    cardsCurrentPage += 1;
-                    applyCardsFilter();
-                });
-            }
-        }
-    }
-
-    const cardsSearchInput = document.getElementById('dashCardsSearch');
-    if (cardsSearchInput) {
-        cardsSearchInput.addEventListener('input', () => {
-            cardsSearchQuery = cardsSearchInput.value;
-            cardsCurrentPage = 1;
-            applyCardsFilter();
-        });
-        applyCardsFilter();
-    }
-
-    // 7. Auto-actualización en vivo ("En vivo") de la tabla de clientes y KPIs del dashboard.
-    // Consulta `/dashboard/live-data?since=<firma>` cada 3.5 s (solo si la pestaña está visible)
-    // y resalta con `.is-new-row` cualquier tarjeta recién registrada.
+    // 7 + 8. Tabla "Tarjetas de Clientes": búsqueda, paginación y auto-actualización "En vivo".
+    //
+    // Desde 2026-12-27 la búsqueda y la paginación se resuelven en el SERVIDOR (antes se
+    // renderizaban todas las tarjetas del negocio y se filtraban aquí, lo que no escalaba con
+    // miles de clientes). El mismo endpoint `/dashboard/live-data` atiende las tres cosas:
+    // - `?q=`     texto buscado (nombre, correo, teléfono o programa), con debounce de 300 ms.
+    // - `?page=`  página visible (10 tarjetas por página, más recientes primero).
+    // - `?since=` firma de lo que ya se muestra: el polling (cada 3.5 s, solo con la pestaña
+    //   visible) recibe `changed: false` si nada cambió y no re-renderiza.
+    // Solo se resaltan con `.is-new-row` las tarjetas nuevas que llegan por el polling, no las
+    // que aparecen por buscar o cambiar de página.
     const liveSection = document.getElementById('dashCardsLiveSection');
     const liveContainer = document.getElementById('dashCardsLiveContainer');
     const liveCountEl = document.getElementById('dashCardsCount');
+    const paginationEl = document.getElementById('dashCardsPagination');
+    const searchCountEl = document.getElementById('dashCardsSearchCount');
+    const cardsSearchInput = document.getElementById('dashCardsSearch');
 
     if (liveSection && liveContainer) {
         const liveUrl = liveSection.dataset.liveUrl || '';
         let currentSignature = liveSection.dataset.liveSignature || '';
-        let isFetching = false;
+        let pagination = {
+            page: Number(liveSection.dataset.page || 1),
+            totalPages: Number(liveSection.dataset.totalPages || 1),
+            matched: Number(liveSection.dataset.matched || 0),
+            perPage: Number(liveSection.dataset.perPage || 10),
+        };
+        let cardsSearchQuery = '';
+        let requestedPage = pagination.page;
+        let isPolling = false;
+        let requestSeq = 0;
         let pollTimer = null;
+        let searchDebounce = null;
 
         const collectExistingCardIds = () => {
             const ids = new Set();
@@ -611,16 +548,69 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         };
 
-        const fetchLiveDashboard = async () => {
-            if (!liveUrl || isFetching || document.hidden) {
+        const renderPagination = () => {
+            const { page, totalPages, matched, perPage } = pagination;
+
+            if (searchCountEl) {
+                if (matched === 0) {
+                    searchCountEl.textContent = cardsSearchQuery.trim() !== ''
+                        ? 'No se encontraron clientes con ese criterio.'
+                        : '';
+                } else {
+                    const rangeStart = (page - 1) * perPage + 1;
+                    const rangeEnd = Math.min(page * perPage, matched);
+                    searchCountEl.textContent = `Mostrando ${rangeStart}–${rangeEnd} de ${matched}`;
+                }
+            }
+
+            if (!paginationEl) {
+                return;
+            }
+            if (totalPages <= 1) {
+                paginationEl.innerHTML = '';
+                return;
+            }
+            paginationEl.innerHTML = `
+                <button type="button" class="dash-mini-btn dash-mini-btn--ghost" id="dashCardsPrevBtn" ${page <= 1 ? 'disabled' : ''}>← Anterior</button>
+                <span class="dash-pagination-label">Página ${page} de ${totalPages}</span>
+                <button type="button" class="dash-mini-btn dash-mini-btn--ghost" id="dashCardsNextBtn" ${page >= totalPages ? 'disabled' : ''}>Siguiente →</button>
+            `;
+            document.getElementById('dashCardsPrevBtn')?.addEventListener('click', () => {
+                goToPage(Math.max(1, page - 1));
+            });
+            document.getElementById('dashCardsNextBtn')?.addEventListener('click', () => {
+                goToPage(Math.min(totalPages, page + 1));
+            });
+        };
+
+        /**
+         * Pide al servidor la página/búsqueda vigente.
+         * `navigation = true` (buscar o cambiar de página) siempre re-renderiza y no resalta filas;
+         * el polling (`navigation = false`) manda `since` y solo actualiza si algo cambió.
+         */
+        const fetchLiveDashboard = async (navigation = false) => {
+            if (!liveUrl) {
+                return;
+            }
+            if (!navigation && (isPolling || document.hidden)) {
                 return;
             }
 
-            isFetching = true;
+            const seq = ++requestSeq;
+            if (!navigation) {
+                isPolling = true;
+            }
             try {
+                const params = new URLSearchParams();
+                params.set('page', String(requestedPage));
+                if (cardsSearchQuery.trim() !== '') {
+                    params.set('q', cardsSearchQuery.trim());
+                }
+                if (!navigation) {
+                    params.set('since', currentSignature);
+                }
                 const sep = liveUrl.includes('?') ? '&' : '?';
-                const requestUrl = `${liveUrl}${sep}since=${encodeURIComponent(currentSignature)}`;
-                const response = await fetch(requestUrl, {
+                const response = await fetch(`${liveUrl}${sep}${params.toString()}`, {
                     method: 'GET',
                     headers: {
                         'Accept': 'application/json',
@@ -645,16 +635,28 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 const data = await response.json();
-                if (!data || !data.ok) {
+                // Una respuesta vieja (el usuario ya buscó otra cosa o cambió de página) se descarta.
+                if (!data || !data.ok || seq !== requestSeq) {
                     return;
                 }
 
                 if (data.changed && typeof data.cardsHtml === 'string') {
-                    const previousIds = collectExistingCardIds();
+                    const previousIds = navigation ? new Set() : collectExistingCardIds();
                     liveContainer.innerHTML = data.cardsHtml;
                     currentSignature = data.signature || currentSignature;
                     liveSection.dataset.liveSignature = currentSignature;
                     updateLiveStats(data.stats);
+
+                    if (data.pagination) {
+                        pagination = {
+                            page: Number(data.pagination.page || 1),
+                            totalPages: Number(data.pagination.totalPages || 1),
+                            matched: Number(data.pagination.matched || 0),
+                            perPage: Number(data.pagination.perPage || pagination.perPage),
+                        };
+                        requestedPage = pagination.page;
+                    }
+                    renderPagination();
 
                     if (previousIds.size > 0) {
                         liveContainer.querySelectorAll('tr[data-card-id]').forEach((row) => {
@@ -663,26 +665,43 @@ document.addEventListener('DOMContentLoaded', () => {
                             }
                         });
                     }
-
-                    applyCardsFilter();
                 }
             } catch {
                 // Ignore transient network errors and retry on next interval
             } finally {
-                isFetching = false;
+                if (!navigation) {
+                    isPolling = false;
+                }
             }
         };
 
-        pollTimer = setInterval(fetchLiveDashboard, 3500);
+        const goToPage = (page) => {
+            requestedPage = page;
+            fetchLiveDashboard(true);
+        };
+
+        if (cardsSearchInput) {
+            cardsSearchInput.addEventListener('input', () => {
+                clearTimeout(searchDebounce);
+                searchDebounce = setTimeout(() => {
+                    cardsSearchQuery = cardsSearchInput.value;
+                    requestedPage = 1;
+                    fetchLiveDashboard(true);
+                }, 300);
+            });
+        }
+
+        renderPagination();
+        pollTimer = setInterval(() => fetchLiveDashboard(false), 3500);
 
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden) {
-                fetchLiveDashboard();
+                fetchLiveDashboard(false);
             }
         });
 
         window.addEventListener('focus', () => {
-            fetchLiveDashboard();
+            fetchLiveDashboard(false);
         });
     }
 });

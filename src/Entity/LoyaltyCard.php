@@ -20,6 +20,11 @@ use Doctrine\ORM\Mapping as ORM;
  *    registra una transacción tipo `redeem`.
  */
 #[ORM\Entity(repositoryClass: LoyaltyCardRepository::class)]
+// `idx_card_business_customer` (migración Version20261228034716): conteo de clientes distintos
+// del plan, "¿ya es cliente de este negocio?" y agrupar por cliente (índice cubriente). Se
+// conserva el índice simple de la FK `business_id` que crea Doctrine: sirve para listar las
+// tarjetas del negocio en orden de alta (`ORDER BY id`, la PK va implícita en el índice).
+#[ORM\Index(name: 'idx_card_business_customer', columns: ['business_id', 'customer_id'])]
 class LoyaltyCard
 {
     /** Identificador único autoincremental de la tarjeta. */
@@ -106,7 +111,7 @@ class LoyaltyCard
      *
      * @var Collection<int, StampTransaction>
      */
-    #[ORM\OneToMany(targetEntity: StampTransaction::class, mappedBy: 'loyaltyCard')]
+    #[ORM\OneToMany(targetEntity: StampTransaction::class, mappedBy: 'loyaltyCard', fetch: 'EXTRA_LAZY')]
     private Collection $transactions;
 
     public function __construct()
