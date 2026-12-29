@@ -16,7 +16,7 @@
 
 {% block page_stylesheets %}
     {% include 'customer/_pwa_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261227c">
 {% endblock %}
 
 {% block body %}
@@ -97,7 +97,7 @@
                                 {% set grpBiz = group.business %}
                                 <section
                                     class="cust-biz-group"
-                                    style="--lq-brand-color: {{ grpBiz.primaryColor ?: '#0f172a' }}; --lq-brand-secondary: {{ grpBiz.secondaryColor ?: (grpBiz.primaryColor ?: '#0f172a') }};"
+                                    style="--lq-brand-color: {{ grpBiz.brandColor }}; --lq-brand-secondary: {{ grpBiz.brandSecondaryColor }}; --lq-on-brand: {{ lq_on_brand_color(grpBiz.brandColor, grpBiz.brandSecondaryColor) }};"
                                 >
                                     <div class="cust-biz-group-head">
                                         <div class="cust-biz-group-identity">
@@ -204,7 +204,7 @@
                                 {% set isReady = current >= required %}
                                 <article
                                     class="cust-mini-card"
-                                    style="--lq-brand-color: {{ cardBusiness.primaryColor ?: '#0f172a' }}; --lq-brand-secondary: {{ cardBusiness.secondaryColor ?: (cardBusiness.primaryColor ?: '#0f172a') }};"
+                                    style="--lq-brand-color: {{ cardBusiness.brandColor }}; --lq-brand-secondary: {{ cardBusiness.brandSecondaryColor }}; --lq-on-brand: {{ lq_on_brand_color(cardBusiness.brandColor, cardBusiness.brandSecondaryColor) }};"
                                 >
                                     <div class="cust-mini-card-top">
                                         {% if cardBusiness.logoPath %}

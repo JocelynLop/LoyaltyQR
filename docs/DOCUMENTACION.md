@@ -1,9 +1,9 @@
 # Documentación Técnica del Proyecto — Loyalty QR
 
-**Última actualización:** 17 de diciembre de 2026  
+**Última actualización:** 28 de diciembre de 2026  
 **Framework:** Symfony 7.4 · PHP >= 8.2 · Doctrine ORM 3.8 · MariaDB/MySQL  
 **Zona horaria configurada:** `America/Mexico_City` (`src/Kernel.php`)  
-**Suite de pruebas:** PHPUnit 11.5 (`78 tests, 402 assertions` en verde)
+**Suite de pruebas:** PHPUnit 11.5 (`151 tests, 798 assertions` en verde)
 
 ---
 
@@ -48,13 +48,13 @@ c:\xampp\htdocs\loyalty_qr\
 │   ├── packages/
 │   │   ├── framework.yaml           # Proxy de confianza (cloudflared/ngrok), sesiones, CSRF
 │   │   ├── security.yaml            # Firewalls `admin` y `main` (cadena Business + Customer)
-│   │   ├── rate_limiter.yaml        # Límite de intentos por IP en `/acceso` (`customer_login`)
+│   │   ├── rate_limiter.yaml        # `customer_login` (5 fallos / 15 min por IP + cuenta) y `customer_login_ip` (20 fallos / 15 min por IP) para `/acceso` y `/p/{token}`, vía `CustomerLoginThrottle`; `redeem_code_generation` (5 códigos / 15 min por tarjeta)
 │   │   ├── doctrine.yaml            # Configuración ORM
 │   │   └── ...                      # Twig, validator, mailer, messenger, asset_mapper
 │   └── services.yaml                # Autowiring y autoconfiguración de `App\`
 ├── docs/
 │   └── DOCUMENTACION.md             # Este documento
-├── migrations/                      # 13 migraciones Doctrine (esquema completo hasta 2026-12-17)
+├── migrations/                      # 16 migraciones Doctrine (esquema completo hasta 2026-12-27)
 ├── public/
 │   ├── css/
 │   │   ├── app-base.css             # Tokens `--lq-*`, modo oscuro, modales, pestañas, validación pw, banner PWA
@@ -66,7 +66,7 @@ c:\xampp\htdocs\loyalty_qr\
 │   │   ├── login.css                # `/login`, `/acceso`, `/admin/login`, recuperación y configuración inicial
 │   │   └── program-new.css          # `/program/new` y `/program/{id}/edit`
 │   ├── js/
-│   │   ├── app-base.js              # Tema claro/oscuro, modales genéricos, pestañas, toggle y checklist de contraseña
+│   │   ├── app-base.js              # Tema claro/oscuro, modales genéricos, pestañas, toggle y checklist de contraseña, selector de archivo y campos de teléfono `[data-phone-input]`
 │   │   ├── analytics.js             # Gráficas Chart.js en `/dashboard/analiticas` con soporte dark mode
 │   │   ├── customer-portal.js       # Copiar enlace de tarjeta
 │   │   ├── dashboard.js             # Copiar QR, filtros, WhatsApp, personalización con autoguardado, cámara QR y polling live
@@ -75,10 +75,9 @@ c:\xampp\htdocs\loyalty_qr\
 │   │   ├── redeem-verification.js   # Verificación de canje por código WhatsApp (5 min) en modal e inline
 │   │   └── vendor/chart.umd.min.js  # Chart.js 4.4.9 vendorizado (sin CDN)
 │   ├── icons/                       # Iconos PWA genéricos de respaldo (`icon-192.png`, `icon-512.png`)
-│   ├── manifest.webmanifest         # Manifest PWA genérico (`/mi-tarjeta`); cada negocio tiene el suyo dinámico
 │   ├── sw.js                        # Service worker mínimo (app-shell + `offline.html`)
 │   ├── offline.html                 # Página de respaldo sin conexión
-│   └── uploads/{logos,covers,payment_proofs}/  # Subidas de negocios (ignoradas en Git salvo `.gitkeep`)
+│   └── uploads/{logos,covers}/      # Logos y portadas públicos de negocios (ignorados en Git salvo `.gitkeep`)
 ├── src/
 │   ├── Kernel.php                   # Fija zona horaria `America/Mexico_City`
 │   ├── Command/
@@ -110,16 +109,19 @@ c:\xampp\htdocs\loyalty_qr\
 │   ├── Form/                        # AdminBusinessType
 │   ├── Repository/                  # Un repositorio por entidad (9 repositorios)
 │   ├── Resources/fonts/             # `PlusJakartaSans-Variable.ttf` (OFL) para iconos PWA con iniciales
-│   ├── Security/                    # AdminAuthenticator, BusinessAuthenticator, BusinessUserChecker, CustomerDeviceAuthenticator + excepciones PasswordNotSet
+│   ├── Security/                    # AdminAuthenticator, BusinessAuthenticator, BusinessUserChecker, CustomerDeviceAuthenticator, BusinessAreaAccessDeniedHandler + excepciones PasswordNotSet
 │   ├── Service/
 │   │   ├── BrandThemeService.php                # Catálogos de marca, contraste YIQ y payloads WhatsApp (inactivos + código de canje)
 │   │   ├── CustomerDeviceService.php            # Emisión y revocación de cookie `lq_customer_device` (180 días)
+│   │   ├── CustomerLoginThrottle.php            # Límite anti-abuso de `/acceso` y `/p/{token}` (solo intentos fallidos)
 │   │   ├── CustomerLoyaltyTierService.php       # Clasificación por negocio: Nuevo (<1m), Frecuente (1-2m), Leal (3+m)
 │   │   ├── PublicUrlService.php                 # Resolución y caché del origen público (túnel/dominio)
 │   │   ├── PwaIconService.php                   # Generación PNG 192/512 por negocio vía GD + ETag
 │   │   └── QrCodeService.php                    # QR SVG Data URI y PNG descargable vía GD
-│   └── Twig/
-│       └── BrandExtension.php                   # `lq_stamp_icon_svg`, `lq_brand_catalog`, `lq_on_brand_color`
+│   ├── Twig/
+│   │   └── BrandExtension.php                   # `lq_stamp_icon_svg`, `lq_brand_catalog`, `lq_on_brand_color`
+│   └── Util/
+│       └── PhoneNumber.php                      # Teléfonos de México: únicamente 10 dígitos sin código de país (`isValid` al guardar, `normalize` al buscar)
 ├── templates/                       # admin/, business/ (incl. `_redeem_modal.html.twig`), customer/, legal/, program/, security/, compartidas en raíz
 └── tests/
     ├── Functional/                  # 10 suites WebTestCase (AdminPanel, AdminSubscription, BusinessAnalytics, BusinessClientsAndPrograms, BusinessCustomization, CriticalFlows, CustomerAccess, LegalPages, PwaPersonalization, UnifiedLogin)
@@ -212,7 +214,7 @@ erDiagram
     CUSTOMER {
         int id PK
         string name
-        string phone UK "identidad GLOBAL"
+        string phone UK "identidad GLOBAL, únicamente 10 dígitos, sin código de país"
         string email UK "opcional, nullable-unique"
         string sex
         int birth_month
@@ -252,6 +254,7 @@ erDiagram
         string reward_token "un solo uso al completar meta"
         string redeem_code "codigo 6 digitos WhatsApp"
         datetime redeem_code_expires_at "vence en 5 minutos"
+        int redeem_code_attempts "fallos con el codigo vigente (max 5)"
         datetime created_at
         datetime last_activity_at
         datetime last_redeemed_at
@@ -261,10 +264,11 @@ erDiagram
     STAMP_TRANSACTION {
         int id PK
         int loyalty_card_id FK
+        int business_id FK "copia de loyalty_card.business_id"
         int stamps_delta
         string type "earn|redeem"
         string note
-        datetime created_at "normalizada a 00:00:00"
+        datetime created_at "hora real"
     }
 ```
 
@@ -281,7 +285,43 @@ Además existe `ADMIN_USER` (`id`, `email` UK, `password`, `name`, `created_at`)
 | `selector:validator` | `CustomerDevice` (cookie `lq_customer_device`) | `16 bytes hex : 32 bytes hex`, **180 días** | Cookie de dispositivo recordado del cliente. En BD solo se guarda `sha256(validator)`. |
 | `recoveryKeyHash` | `Business` | 4 caracteres alfanuméricos (`password_hash()`) | Clave que el negocio fija en `/negocio/configurar` para recuperar su contraseña sin intervención del admin. 5 intentos fallidos bloquean la cuenta (`accountLocked`). |
 
-### Cronología de migraciones (`migrations/` — 13 ejecutadas, 0 pendientes)
+### Índices y rendimiento (optimización del 27 de diciembre de 2026)
+
+Pensado para que el panel no se degrade cuando un negocio tiene miles de clientes y la plataforma cientos de negocios. Se midió con una BD de carga desechable (300 negocios, 50,000 clientes, 54,900 tarjetas, 549,000 movimientos; el negocio grande con 20,000 tarjetas).
+
+| Índice | Tabla (columnas) | Para qué |
+| --- | --- | --- |
+| `idx_tx_business_created` | `stamp_transaction (business_id, created_at)` | Movimientos, Analíticas y "Movimientos hoy" filtran por negocio + rango de fechas sin unir todas las tarjetas. |
+| `idx_tx_card_created` | `stamp_transaction (loyalty_card_id, created_at)` | Primer/último movimiento de una tarjeta (Clientes, Inactivos), "¿ya selló hoy?" e historial de la tarjeta. |
+| `idx_card_business_customer` | `loyalty_card (business_id, customer_id)` | Clientes distintos del negocio (límite del plan, lista de Clientes, panel de suscripciones), índice cubriente. |
+| índices simples de FK | `business_id`, `loyalty_card_id`, etc. | Doctrine (DBAL) exige uno propio por FK aunque un compuesto lo cubra; se conservan (costo mínimo en escritura). |
+
+Decisiones y reglas a respetar:
+- **`stamp_transaction.business_id`** es desnormalizado: lo asigna solo `StampTransaction::setLoyaltyCard()` (una tarjeta nunca cambia de negocio). Toda consulta "del negocio" filtra por `s.business`, no por `lc.business`.
+- **Sin `LOWER()` en búsquedas ni logins**: las columnas usan collation `utf8mb4_general_ci`, que ya ignora mayúsculas; `LOWER(col)` impedía usar los índices UNIQUE de usuario, correo y teléfono.
+- **Búsqueda de Movimientos por cliente**: primero se resuelven los ids de tarjetas que coinciden y luego `loyalty_card_id IN (...)`; el optimizador no puede estimar un `LIKE '%texto%'` y elegía recorrer todo el periodo (ver docblock de `StampTransactionRepository`).
+- **Colecciones `EXTRA_LAZY`** (`Business::rewardPrograms/loyaltyCards`, `Customer::loyaltyCards`, `LoyaltyCard::transactions`): `->count()` hace `COUNT` en SQL en vez de cargar la colección.
+- **Listas paginadas en el servidor**: Resumen (10 tarjetas, `BusinessDashboardController::DASHBOARD_CARDS_PER_PAGE`), Clientes (50, `CustomerController::PER_PAGE`), Inactivos (50, `INACTIVE_PER_PAGE`) y Admin › Negocios (20). Parcial reutilizable `templates/business/_pagination.html.twig`.
+- **Totales con agregaciones SQL**: Movimientos (`findDailySummaryForBusiness`, `GROUP BY DATE(created_at)`; solo se hidratan los movimientos de los 7 días de la página), Analíticas (`LoyaltyCardRepository::findAnalyticsForBusiness`), conteos del admin agrupados por negocio (`countByBusinessIds`, `countActiveByBusinessIds`, `countDistinctCustomersByBusinessIds`).
+
+Resultado con 20,000 tarjetas en un negocio (antes → después, mismo HTML en las páginas sin paginación nueva):
+
+| Página | Tiempo | Consultas |
+| --- | --- | --- |
+| Resumen y su polling `live-data` (cada 3.5 s) | 12.2 s → 0.15 s | 10,005 → 9 |
+| Clientes | 4.0 s → 0.4 s | 3 → 3 |
+| Analíticas (365 días) | 9.8 s → 0.6 s | 3 → 7 |
+| Inactivos | 2.5 s → 0.3 s | 3 → 4 |
+| Movimientos "Todo" | 12.0 s → 6.0 s | 3 → 4 |
+| Movimientos con búsqueda | 130 ms → 60 ms | 3 → 6 |
+| Admin › Negocios | 844 ms → 13 ms | 42 → 5 |
+| Admin › Suscripciones | 246 ms → 172 ms | 302 → 3 |
+
+En Movimientos el SQL ya tarda ~0.2 s; el resto es dibujar todos los movimientos de cada día de la página (la carga de prueba tenía 21,450 en un solo día). Ver pendiente en 9.C.
+
+> **Producción:** XAMPP trae `innodb_buffer_pool_size = 16M`. En el servidor real conviene subirlo (idealmente al tamaño de los datos + índices, p. ej. 512M–1G) para que los índices vivan en memoria.
+
+### Cronología de migraciones (`migrations/` — 16 ejecutadas, 0 pendientes)
 1. `Version20261130180920.php` / `Version20261130180941.php`: permiten `NULL` en `business.description` y `business.contact_info`.
 2. `Version20261130202838.php`: añade `card_token`, `program_id` en `loyalty_card` y `qr_token` en `reward_program`.
 3. `Version20261201212432.php`: agrega personalización de marca y WhatsApp en `business` y columnas de ciclo de vida en `loyalty_card`.
@@ -292,6 +332,10 @@ Además existe `ADMIN_USER` (`id`, `email` UK, `password`, `name`, `created_at`)
 8. `Version20261208182541.php`: añade `business.cover_image_path` para el estilo de tarjeta `"photo"` (Franja de Fotos).
 9. `Version20261217054500.php`: añade `loyalty_card.redeem_code` (`VARCHAR(12)`) y `loyalty_card.redeem_code_expires_at` (`DATETIME`) para verificación de canje de 5 minutos por WhatsApp.
 10. `Version20261217190000.php`: elimina las tablas legadas `customer_magic_link` y `customer_link_request` tras pasar al acceso directo `/acceso`.
+11. `Version20261227233138.php`: añade `loyalty_card.redeem_code_attempts` (`INT DEFAULT 0`) para invalidar el código de canje tras 5 intentos fallidos.
+12. `Version20261227233509.php` (solo datos): deja en `business.payment_proof_path` únicamente el nombre del archivo (antes `/uploads/payment_proofs/...`). **En despliegue hay que mover físicamente** los comprobantes de `public/uploads/payment_proofs/` a `var/uploads/payment_proofs/`.
+13. `Version20261228034755.php`: añade `stamp_transaction.business_id` (nullable → rellenado desde `loyalty_card` → `NOT NULL` + FK) y los índices `idx_tx_business_created`, `idx_tx_card_created` e `idx_card_business_customer`. Segura con datos existentes; con 549,000 movimientos tardó ~22 s.
+14. `Version20261228220000.php` (solo datos): normaliza `customer.phone` y `business.whatsapp` a 10 dígitos sin código de país (`52…`/`521…` → 10 dígitos). Si ese número de 10 dígitos ya lo tiene otro cliente, no lo toca y lo avisa en la salida (fusionar cuentas es manual). `down()` no revierte.
 
 ---
 
@@ -308,19 +352,20 @@ Además existe `ADMIN_USER` (`id`, `email` UK, `password`, `name`, `created_at`)
 | `GET` | `/negocio/suspendido` | `app_business_suspended` | `SecurityController::suspended` | `ROLE_BUSINESS` | Pantalla informativa cuando el negocio está suspendido o con suscripción vencida (`BusinessAccessSubscriber`). |
 | `GET, POST` | `/negocio/configurar` | `app_business_setup` | `Business\BusinessSecurityController::setup` | Sesión de setup | Primera entrada del negocio: configura contraseña y clave de recuperación de 4 caracteres. |
 | `GET, POST` | `/negocio/recuperar` | `app_business_recovery` | `Business\BusinessSecurityController::recovery` | Público | Recuperación autónoma por usuario + clave de 4 caracteres (5 fallos bloquean la cuenta). |
-| `GET, POST` | `/acceso` | `app_customer_access` | `CustomerAuthController::requestAccess` | Público | **Acceso directo de clientes** (sin contraseña y sin correo): pide **nombre completo + correo o teléfono**, emite cookie de dispositivo (180 días) y redirige a `/mi-tarjeta`. Protegido con `customer_login` rate limiter. |
+| `GET, POST` | `/acceso` | `app_customer_access` | `CustomerAuthController::requestAccess` | Público | **Acceso directo de clientes** (sin contraseña y sin correo): pide **nombre completo + correo o teléfono**, emite cookie de dispositivo (180 días) y redirige a `/mi-tarjeta`. Solo los intentos fallidos gastan el límite (`CustomerLoginThrottle`). |
 | `GET` | `/acceso/confirmar/{token}` | `app_customer_access_confirm` | `CustomerAuthController::confirmAccess` | Público | Ruta legada de enlace mágico: redirige a `/acceso`. |
 | `GET, POST` | `/acceso/vincular` | `app_customer_link_confirm` | `CustomerAuthController::confirmLink` | Público | Ruta legada de vinculación en mostrador: redirige a `/acceso`. |
 | `GET` | `/terminos` | `app_legal_terms` | `LegalController::terms` | Público | Términos de Servicio (pendiente sustituir correo placeholder). |
 | `GET` | `/privacidad` | `app_legal_privacy` | `LegalController::privacy` | Público | Aviso de Privacidad LFPDPPP (pendiente sustituir correo placeholder). |
-| `GET` | `/negocio/{id}/manifest.webmanifest` | `app_business_manifest` | `PwaController::manifest` | Público | Manifest PWA personalizado con marca y `start_url` del negocio. |
+| `GET` | `/manifest.webmanifest` | `app_manifest` | `PwaController::genericManifest` | Público | Manifest PWA genérico (`/mi-tarjeta`), servido con `Content-Type: application/manifest+json` (ya no es un archivo estático en `public/`). |
+| `GET` | `/negocio/{id}/manifest.webmanifest` | `app_business_manifest` | `PwaController::manifest` | Público | Manifest PWA personalizado con marca (`Business::getBrandColor()`) y `start_url` del negocio, mismo `Content-Type`. |
 | `GET` | `/negocio/{id}/icon-{size}.png` | `app_business_pwa_icon` | `PwaController::icon` | Público | Icono PWA dinámico (`192` o `512`) generado vía GD con `ETag`/304. |
 
 ### Portal de clientes
 
 | Método | Ruta | Nombre de ruta | Controlador / Método | Acceso | Descripción |
 | --- | --- | --- | --- | --- | --- |
-| `GET, POST` | `/p/{token}` | `app_program_public` | `CustomerPortalController::programPortal` | Público | Portal del QR de un programa: registra o reutiliza `Customer` global por teléfono, crea su `LoyaltyCard`, emite cookie de dispositivo y abre su tarjeta. |
+| `GET, POST` | `/p/{token}` | `app_program_public` | `CustomerPortalController::programPortal` | Público | Portal del QR de un programa: registra o reutiliza `Customer` global por teléfono (únicamente 10 dígitos, sin signos ni código de país: `+52 …` se rechaza), crea su `LoyaltyCard`, emite cookie de dispositivo y abre su tarjeta. Si el teléfono ya existe, el nombre debe coincidir (`CustomerRepository::nameMatches`, los fallos gastan el límite de `CustomerLoginThrottle`); nunca sobrescribe el nombre y solo completa datos vacíos. Respeta `PlanLimitService` (límite de clientes del plan y negocio suspendido/vencido). |
 | `GET` | `/mi-tarjeta` | `app_customer_lookup` | `CustomerPortalController::lookup` | Público (requiere sesión cliente) | Portal unificado "Mis negocios y tarjetas". Sin sesión, invita a `/acceso`. |
 | `GET` | `/negocio/{id}/cliente` | `app_business_customer_portal` | `CustomerPortalController::businessCustomerLookup` | Público (requiere sesión cliente) | Portal del cliente acotado a un negocio específico con su branding y PWA propia. |
 | `GET` | `/tarjeta/{cardToken}` | `app_customer_card` | `CustomerPortalController::showCard` | Público* | Tarjeta digital con branding, sellos, QR de premio (`?r=...`), últimos 5 movimientos y barra *Modo negocio* (con widget inline de código WhatsApp para canjear) si la abre el dueño autenticado. |
@@ -332,7 +377,7 @@ Además existe `ADMIN_USER` (`id`, `email` UK, `password`, `name`, `created_at`)
 | --- | --- | --- | --- | --- |
 | `GET` | `/dashboard` | `app_business_dashboard` | `BusinessDashboardController::index` | Resumen: KPIs y tabla operativa de tarjetas con actualización en vivo y modal de canje por WhatsApp. |
 | `GET` | `/dashboard/programas` | `app_business_programs` | `BusinessDashboardController::programs` | Sección dedicada de programas con QR grande, descarga PNG, edición, archivado y toggle de regla diaria. |
-| `GET` | `/dashboard/live-data` | `app_business_dashboard_live` | `BusinessDashboardController::liveData` | Endpoint JSON para polling cada 3.5 s (firma SHA-1 `?since=`, incluye estado de `redeemCode` activo). |
+| `GET` | `/dashboard/live-data` | `app_business_dashboard_live` | `BusinessDashboardController::liveData` | Endpoint JSON para polling cada 3.5 s (firma SHA-1 `?since=`, incluye estado de `redeemCode` activo) y para la búsqueda/paginación de la tabla del Resumen (`?q=`, `?page=`). |
 | `GET` | `/dashboard/clientes` | `app_business_clients` | `Business\CustomerController::list` | Cartera de clientes del negocio (1 fila por cliente), buscador, clasificación automática (`Nuevo` / `Frecuente` / `Leal`), filtros por categoría (`?tier=all\|new\|frequent\|loyal`) y pestaña de configuración de registro (`?tab=configuracion`). |
 | `POST` | `/dashboard/clientes/configuracion` | `app_business_customer_settings_update` | `Business\CustomerController::updateSettings` | Guarda qué campos pide el negocio al registrar clientes (`ask_email`, `ask_sex`, `ask_birthdate`). |
 | `GET` | `/dashboard/clientes/{id}` | `app_business_customer_detail` | `Business\CustomerController::detail` | Ficha individual del cliente: datos de registro, badge de nivel (`Cliente Nuevo/Frecuente/Leal`), tarjetas en este negocio y botón **Canjear premio** con modal de código WhatsApp (incluye auto-sanación de tarjetas completas sin `rewardToken`). |
@@ -347,7 +392,7 @@ Además existe `ADMIN_USER` (`id`, `email` UK, `password`, `name`, `created_at`)
 | `POST` | `/dashboard/card/{id}/redeem` | `app_business_card_redeem` | `BusinessDashboardController::redeemCard` | Valida `reward_token` + `redeem_code` vigente (5 min) con `hash_equals()` bajo `PESSIMISTIC_WRITE`, reinicia la tarjeta e invalida ambos códigos. |
 | `GET, POST` | `/dashboard/cuenta` | `app_business_account` | `Business\BusinessAccountController::index` | Pestaña Cuenta (usuario, contraseña, clave de recuperación) y pestaña Suscripción (plan, límites y subida de comprobante de pago). |
 | `GET, POST` | `/dashboard/vincular-cliente` | `app_business_customer_link` | `Business\CustomerLinkController::generate` | Ruta legada: redirige a `/dashboard/clientes`. |
-| `GET, POST` | `/program/new` | `app_program_new` | `RewardProgramController::new` | Crea programa respetando el límite del `Plan` asignado. |
+| `GET, POST` | `/program/new` | `app_program_new` | `RewardProgramController::new` | Crea programa respetando el límite del `Plan` asignado. Nombre y recompensa obligatorios en el servidor; si se rechaza (campos vacíos o límite) vuelve a pintar el formulario con lo capturado (HTTP 422). |
 | `GET, POST` | `/program/{id}/edit` | `app_program_edit` | `RewardProgramController::edit` | Edita título, premio, meta de sellos y regla diaria de un programa existente. |
 | `POST` | `/program/{id}/archive` | `app_program_archive` | `RewardProgramController::archive` | Archiva o reactiva un programa (`isActive`). |
 | `POST` | `/program/{id}/toggle-stamp-rule` | `app_program_toggle_stamp_rule` | `RewardProgramController::toggleStampRule` | Alterna `oneStampPerDay`. |
@@ -369,6 +414,7 @@ Además existe `ADMIN_USER` (`id`, `email` UK, `password`, `name`, `created_at`)
 | `POST` | `/admin/negocios/{id}/eliminar` | `app_admin_business_delete` | `Admin\AdminBusinessController::delete` | Eliminación de negocio desde administración. |
 | `GET, POST` | `/admin/planes`, `/nuevo`, `/{id}/editar`, `/{id}/retirar` | `app_admin_plans` / `..._new` / `..._edit` / `..._toggle_active` | `Admin\AdminPlanController` | CRUD de planes de suscripción (retiro lógico con `active=false`). |
 | `GET, POST` | `/admin/suscripciones`, `/{id}/pagado`, `/{id}/rechazar` | `app_admin_subscriptions` / `..._mark_paid` / `..._mark_rejected` | `Admin\SubscriptionController` | Revisión de comprobantes manuales: extiende suscripción o rechaza con motivo. |
+| `GET` | `/admin/suscripciones/{id}/comprobante` | `app_admin_subscription_proof` | `Admin\SubscriptionController::proof` | Sirve el comprobante desde `var/uploads/payment_proofs/` (parámetro `app.payment_proofs_dir`) solo a `ROLE_ADMIN`: `inline`, `Cache-Control: private`, `nosniff`. Los comprobantes ya no son públicos. |
 | `GET, POST` | `/admin/datos-de-pago` | `app_admin_payment_settings` | `Admin\SubscriptionController::paymentSettings` | Configura banco, CLABE, titular, instrucciones y términos de pago (`PaymentSettings`). |
 
 ---
@@ -422,8 +468,10 @@ stateDiagram-v2
 ### 5.3 Autenticación de clientes, negocios y administradores
 
 1. **Clientes (`Customer`, sin contraseña)** — Firewall `main`:
-   - **Dispositivo recordado** (`CustomerDevice` + `CustomerDeviceAuthenticator`): al registrarse en `/p/{token}` o entrar en `/acceso`, `CustomerDeviceService` emite la cookie `lq_customer_device` (`selector:validator`, 180 días, hash `sha256` en BD). En visitas posteriores autentica en silencio.
-   - **Acceso directo** (`/acceso` — `CustomerAuthController::requestAccess`): el cliente captura **nombre completo** + **correo electrónico o teléfono**. `CustomerRepository::findOneByNameAndIdentifier()` normaliza mayúsculas, tildes, espacios repetidos y dígitos del teléfono; si coincide, inicia sesión, emite cookie de dispositivo y redirige a `/mi-tarjeta`. Protegido por CSRF y `customer_login` rate limiter.
+   - **Dispositivo recordado** (`CustomerDevice` + `CustomerDeviceAuthenticator`): al registrarse en `/p/{token}` o entrar en `/acceso`, `CustomerDeviceService` emite la cookie `lq_customer_device` (`selector:validator`, 180 días, hash `sha256` en BD). En visitas posteriores autentica en silencio, **solo si el firewall `main` no tiene ya a alguien en sesión** (`_security_main`): así la cookie de un cliente nunca reemplaza la sesión de un negocio abierta en el mismo navegador (desde el 28/12/2026).
+   - **Navegador con sesión de negocio abierta**: si el dueño registra a un cliente en `/p/{token}` desde su propio equipo, se emite la tarjeta pero **no** se inicia la sesión del cliente ni se deja su cookie (aviso en el formulario y flash en la tarjeta). `/acceso` tampoco inicia sesión de cliente mientras haya un negocio dentro.
+   - **Cliente que abre el panel de negocio** (`/dashboard`, `/program/...`): `BusinessAreaAccessDeniedHandler` (`access_denied_handler` del firewall `main`) lo manda a `/login` con aviso en vez de un 403. Un negocio que abre algo ajeno sigue recibiendo 403.
+   - **Acceso directo** (`/acceso` — `CustomerAuthController::requestAccess`): el cliente captura **nombre completo** + **correo electrónico o teléfono**. `CustomerRepository::findOneByNameAndIdentifier()` normaliza mayúsculas, tildes y espacios repetidos, y el teléfono a 10 dígitos (`PhoneNumber::normalize`: al buscar se tolera que escriban `+52`, espacios o guiones); si coincide, inicia sesión, emite cookie de dispositivo y redirige a `/mi-tarjeta`. Protegido por CSRF y `CustomerLoginThrottle` (solo cuentan los fallos: 5 por IP + cuenta y 20 por IP cada 15 min; un acceso correcto no gasta intentos).
    - **Cierre de sesión** (`/logout`): `CustomerLogoutSubscriber` elimina el `CustomerDevice` en BD para que una cookie vieja guardada manualmente no pueda reautenticar.
    - *Rutas legadas*: `/acceso/confirmar/{token}`, `/acceso/vincular` y `/dashboard/vincular-cliente` redirigen limpiamente a `/acceso` o `/dashboard/clientes`.
 
@@ -435,11 +483,16 @@ stateDiagram-v2
 
 3. **Administradores (`AdminUser`, `ROLE_ADMIN`)** — Firewall `admin`:
    - Completamente aislado del firewall `main`.
+   - **Sesión compartida del navegador**: admin y negocio/cliente guardan su token en la misma sesión PHP, cada uno en su clave (`_security_admin` / `_security_main`). Ambos `logout` tienen `invalidate_session: false`, así que salir de un panel (o el cierre forzado por suspensión/vencimiento) ya no cierra el otro. Límite conocido: Symfony borra los tokens CSRF de la sesión al entrar o salir de cualquier panel; un formulario que estaba abierto en otra pestaña responde "Token de seguridad inválido" una vez y basta recargar.
    - Alta y recuperación mediante CLI: `php bin/console app:admin:create` (permite dejar contraseña vacía para configurarla en `/admin/configurar-password` en el primer ingreso).
 
 ### 5.4 Actualización en vivo del dashboard ("En vivo")
 - `buildDashboardSnapshot()` genera una firma SHA-1 combinando conteo de programas, movimientos del día, inactivos y estado de cada tarjeta (`id:currentStamps:redeemedCount:status:stampedToday:activeRedeemExpiresTs:customerName`).
-- `dashboard.js` consulta `GET /dashboard/live-data?since=<firma>` cada **3.5 s** (solo con pestaña visible).
+- `dashboard.js` consulta `GET /dashboard/live-data?since=<firma>&page=<n>&q=<texto>` cada **3.5 s** (solo con pestaña visible). La firma incluye los KPIs, la búsqueda, la página y las filas visibles, así que el polling respeta la página/búsqueda en la que está el usuario.
+- La tabla está **paginada y filtrada en el servidor** (10 tarjetas por página, más recientes primero; busca por nombre, correo, teléfono o programa con debounce de 300 ms). El JSON devuelve `stats` (el KPI `cards` es el total del negocio), `pagination` {page, totalPages, matched, perPage, search} y `cardsHtml`. Las respuestas viejas (otra búsqueda/página) se descartan, y solo se resaltan con `.is-new-row` las tarjetas que llegan por el polling.
+- **La URL refleja la búsqueda y la página** (`/dashboard?q=&page=`, con `history.replaceState`) y la carga inicial las respeta. "+1 Sello" y el canje mandan `redirect_to` con esa URL (`backUrl` en `_cards_table.html.twig`), así que tras la acción el negocio vuelve a la misma búsqueda y página (antes regresaba a la página 1 sin búsqueda).
+- Si el polling recibe una redirección (sesión expirada, o negocio suspendido → `/negocio/suspendido`), la página la sigue en vez de ignorarla.
+- "Auto-sanación" de premios: solo se cargan las tarjetas que alcanzaron sus sellos y aún no están en `reward_ready` (`LoyaltyCardRepository::findNeedingRewardHealing`).
 - El modal de verificación de canje (`#redeemVerifyModal`) vive **fuera** de `#dashCardsLiveContainer` y los botones `.js-open-redeem-modal` usan delegación de eventos en `document`, de modo que el refresco automático nunca interrumpe al empleado mientras captura el código de 6 dígitos.
 
 ### 5.5 Personalización visual, contraste automático y autoguardado
@@ -450,18 +503,19 @@ stateDiagram-v2
   - **8 paletas rápidas de color**.
 - **Contraste automático (YIQ)**: `BrandThemeService::resolveOnBrandTextColor()` (expuesto en Twig como `lq_on_brand_color()`) calcula `--lq-on-brand` para garantizar legibilidad incluso con colores de marca claros. `--lq-ui-accent` (UI del panel) y `--lq-brand-color` (tarjeta) están deliberadamente desacoplados.
 - En `/dashboard/personalizacion`, la vista previa reproduce fielmente la tarjeta real y los cambios se persisten automáticamente vía AJAX.
+- **Color por defecto único**: sin color elegido, todo (portal, tarjeta, vista previa, manifest, iconos PWA, `theme-color`) usa `Business::DEFAULT_PRIMARY_COLOR` (`#1e3a8a`) vía `Business::getBrandColor()` / `getBrandSecondaryColor()`; las plantillas no deben leer `primaryColor` crudo.
+- **Contraste en ambos temas**: los elementos rellenos con color de marca llevan un anillo `--lq-brand-ring` (oscuro en claro, blanco en oscuro) para no fundirse con el panel (p. ej. Negro Ónix en modo oscuro). El texto con color de marca sobre la superficie (`.cust-link`, `.card-copy-btn`, etc.) usa color relativo `oklch(from var(--lq-brand-color) min(l, 0.5) c h)` en claro y `max(l, 0.8)` en oscuro (con *fallback* al color original). Los estilos `dark` y `light` de tarjeta/banner fijan su propio `--lq-on-brand` porque su fondo no depende de la marca.
 
 ### 5.6 Clasificación de clientes por antigüedad real en cada negocio
 Implementada en `src/Service/CustomerLoyaltyTierService.php` y consultada en `Business\CustomerController` (`/dashboard/clientes` y `/dashboard/clientes/{id}`):
 - **Aislamiento por comercio**: nunca usa `Customer.registeredAt` global para clasificar; toma únicamente la actividad del cliente **dentro del negocio actual**.
 - **Cálculo de rango real**:
   - `firstAt`: la fecha más antigua entre `LoyaltyCard.createdAt` (de sus tarjetas en ese negocio) y `MIN(StampTransaction.createdAt)` en ese negocio.
-  - `lastAt`: la fecha más reciente entre `LoyaltyCard.lastActivityAt` y `MAX(StampTransaction.createdAt)` en ese negocio.
-  - Se calcula la diferencia en meses completos (`$firstAt->diff($lastAt)` → `y * 12 + m`). Así, un cliente registrado hace meses que nunca volvió se queda en **Nuevo** y no se clasifica falsamente como **Leal**.
+  - Se calcula la diferencia en meses completos **desde su alta en ese negocio hasta hoy** (`$firstAt->diff($now)` → `y * 12 + m`). Decisión de producto (27/12/2026): la antigüedad cuenta aunque el cliente no haya vuelto; para detectar a quien dejó de venir está la pestaña *Inactivos*.
 - **Categorías**:
-  - `new` (**Nuevo**): `< 1 mes` asistiendo.
-  - `frequent` (**Frecuente**): `1 a 2 meses` asistiendo (`1 <= meses < 3`).
-  - `loyal` (**Leal**): `3 o más meses` asistiendo (`meses >= 3`).
+  - `new` (**Nuevo**): `< 1 mes` como cliente.
+  - `frequent` (**Frecuente**): `1 a 2 meses` como cliente (`1 <= meses < 3`).
+  - `loyal` (**Leal**): `3 o más meses` como cliente (`meses >= 3`).
 - **Rendimiento**: `StampTransactionRepository::findActivityBoundsByCustomerForBusiness()` obtiene los límites `MIN`/`MAX` de todos los clientes del negocio en **una sola consulta agregada** (sin N+1).
 - En `/dashboard/clientes` hay pills de filtro con contador (`Todos`, `Nuevos`, `Frecuentes`, `Leales`), el buscador incluye el texto del nivel y la ficha `/dashboard/clientes/{id}` muestra el badge y la descripción del nivel.
 
@@ -472,11 +526,11 @@ Implementada en los 4 puntos desde donde un negocio puede canjear un premio:
 - **Flujo técnico** (`public/js/redeem-verification.js` + `BusinessDashboardController`):
   1. `POST /dashboard/card/{id}/redeem-code` valida propiedad del negocio, CSRF (`card_action_{id}`), adquiere `PESSIMISTIC_WRITE`, verifica que `currentStamps >= requiredStamps` (auto-sanando `status` y `rewardToken` si faltaran), genera un código de 6 dígitos con `random_int(0, 999999)` válido por 300 segundos, lo guarda en `LoyaltyCard` y construye el enlace `wa.me` vía `BrandThemeService::buildRedeemCodeWhatsappPayload()`.
   2. El frontend abre `wa.me` en una pestaña nueva, muestra el botón de respaldo *"Abrir WhatsApp nuevamente"* y arranca una cuenta regresiva en vivo `MM:SS` hasta el vencimiento.
-  3. Al enviar el código en `POST /dashboard/card/{id}/redeem`, el servidor valida bajo `PESSIMISTIC_WRITE`: `reward_token` (`hash_equals`), existencia del código, no expiración (`redeemCodeExpiresAt > now`, si expiró lo limpia) y coincidencia exacta de `redeem_code` (`hash_equals`).
+  3. Al enviar el código en `POST /dashboard/card/{id}/redeem`, el servidor valida bajo `PESSIMISTIC_WRITE`: `reward_token` (`hash_equals`), existencia del código, no expiración (`redeemCodeExpiresAt > now`, si expiró lo limpia) y coincidencia exacta de `redeem_code` (`hash_equals`). Cada código incorrecto incrementa `redeemCodeAttempts`; al 5.º fallo (`BusinessDashboardController::REDEEM_CODE_MAX_ATTEMPTS`) el código se invalida y hay que generar otro. Generar código está limitado a 5 por tarjeta cada 15 min (`redeem_code_generation`, responde `429`).
   4. Al confirmar, reinicia `currentStamps = 0`, incrementa `redeemedCount`, limpia `rewardToken` y `redeemCode`/`redeemCodeExpiresAt`, cambia `status = 'active'` y registra `StampTransaction` (`type = 'redeem'`, nota `'Recompensa canjeada (código WhatsApp verificado)'`).
 
 ### 5.8 Reactivación de clientes inactivos por WhatsApp
-- `LoyaltyCardRepository::findInactiveForBusiness()` detecta tarjetas sin actividad (`1..365` días, botones rápidos 7/15/30/60/90).
+- `LoyaltyCardRepository::countInactiveForBusiness()` / `findInactivePageForBusiness()` detectan tarjetas sin actividad (`1..365` días, botones rápidos 7/15/30/60/90): último movimiento (o `last_activity_at` si no tiene) anterior al umbral, ordenadas de más a menos días inactivas, 50 por página.
 - `BrandThemeService::buildWhatsappPayload()` interpola `{cliente}`, `{negocio}`, `{programa}`, `{sellos}`, `{meta}`, `{faltan}` y `{premio}`, normaliza el teléfono con `whatsappCountryCode` (default `52`) y genera `https://wa.me/...`.
 - Al hacer clic en enviar, `dashboard.js` lanza un `POST` (`keepalive: true`) a `/dashboard/card/{id}/whatsapp-sent` para registrar `lastWhatsappSentAt`.
 
@@ -492,13 +546,16 @@ Implementada en los 4 puntos desde donde un negocio puede canjear un premio:
 | Componente | Ubicación | Función principal |
 | --- | --- | --- |
 | `BrandThemeService` | `src/Service/BrandThemeService.php` | Catálogos de personalización (6 estilos, 10 iconos, 4 formas, 8 paletas), contraste YIQ (`resolveOnBrandTextColor`), SVG seguro, normalización de teléfonos y payloads `wa.me` (recordatorios de inactivos y código de canje de 5 min). |
-| `CustomerLoyaltyTierService` | `src/Service/CustomerLoyaltyTierService.php` | Clasificación por negocio (`Nuevo` / `Frecuente` / `Leal`) según lapso real entre primera y última actividad del cliente en ese comercio. |
+| `CustomerLoyaltyTierService` | `src/Service/CustomerLoyaltyTierService.php` | Clasificación por negocio (`Nuevo` / `Frecuente` / `Leal`) según los meses desde la primera actividad del cliente en ese comercio hasta hoy. |
+| `CustomerLoginThrottle` | `src/Service/CustomerLoginThrottle.php` | Límite de `/acceso` y de la verificación de nombre en `/p/{token}`: solo cuentan los intentos fallidos (5 / 15 min por IP + teléfono o correo, 20 / 15 min por IP). |
+| `PhoneNumber` | `src/Util/PhoneNumber.php` | Regla única de teléfono: `isValid()` al guardar (únicamente 10 dígitos, sin signos ni código de país: registro del cliente y WhatsApp del negocio en el admin) y `normalize()` al buscar (`/acceso`, escáner, `CustomerRepository`; tolera signos y `+52`). |
+| `PlanLimitService` | `src/Service/PlanLimitService.php` | `canAcceptCustomer()`: un cliente que ya tiene tarjeta en el negocio siempre entra; uno nuevo se rechaza si el negocio está suspendido/vencido o si llegó al límite de clientes del plan. `countCustomers()` alimenta el uso que ve el negocio en *Cuenta*. |
 | `CustomerDeviceService` | `src/Service/CustomerDeviceService.php` | Emisión, rotación/verificación y revocación de cookies `lq_customer_device` (180 días). |
 | `PublicUrlService` / `PublicUrlSubscriber` | `src/Service/PublicUrlService.php`, `src/EventSubscriber/PublicUrlSubscriber.php` | Detección, caché y resolución del origen público para QR y PWA. |
 | `QrCodeService` | `src/Service/QrCodeService.php` | Generación de QR SVG Data URI (`ECC M`) y PNG descargable (`QRGdImagePNG`, requiere `ext-gd`). |
 | `PwaIconService` / `PwaController` | `src/Service/PwaIconService.php`, `src/Controller/PwaController.php` | Manifest e iconos PWA por negocio con GD y `ETag`. |
 | `BrandExtension` | `src/Twig/BrandExtension.php` | Expone `lq_stamp_icon_svg()`, `lq_brand_catalog()` y `lq_on_brand_color()` en Twig. |
-| `app-base.js` / `app-base.css` | `public/js/app-base.js`, `public/css/app-base.css` | Fundamentos compartidos: tokens `--lq-*`, modo oscuro persistente, modales genéricos, pestañas, toggle de contraseña y validación en vivo. |
+| `app-base.js` / `app-base.css` | `public/js/app-base.js`, `public/css/app-base.css` | Fundamentos compartidos: tokens `--lq-*`, modo oscuro persistente, modales genéricos, pestañas, toggle de contraseña y validación en vivo, selector de archivo en español y `[data-phone-input]` (teléfono: solo números, 10 dígitos). |
 | `dashboard.js` | `public/js/dashboard.js` | Copiar URLs, filtros de movimientos, WhatsApp inactivos, personalización con vista previa y autoguardado, escáner cámara (`BarcodeDetector`) y polling en vivo. |
 | `redeem-verification.js` | `public/js/redeem-verification.js` | Flujo de verificación de canje de 5 min (generación AJAX de código, apertura de `wa.me`, contador regresivo `MM:SS`, control del modal compartido y widgets inline). |
 | `analytics.js` | `public/js/analytics.js` | Renderizado de gráficas Chart.js 4.4.9 vendorizado con repintado reactivo al cambiar de tema claro/oscuro. |
@@ -510,7 +567,7 @@ Implementada en los 4 puntos desde donde un negocio puede canjear un premio:
 - **Dos firewalls independientes (`config/packages/security.yaml`)**: `admin` (`AdminAuthenticator` / `AdminUser`) y `main` (`BusinessAuthenticator` + `CustomerDeviceAuthenticator` sobre provider en cadena).
 - **Hashing de contraseñas y claves**: algoritmo `'auto'` de Symfony (`bcrypt`/`argon2`) para `Business` y `AdminUser`; `password_hash()`/`password_verify()` separado para la clave de recuperación de 4 caracteres de `Business`.
 - **Protección de sesiones**: `Business::__serialize()` y `AdminUser::__serialize()` aplican `crc32c` al hash de contraseña; `CustomerLogoutSubscriber` revoca el `CustomerDevice` en BD al cerrar sesión.
-- **Rate limiting y throttling**: `config/packages/rate_limiter.yaml` protege `/acceso` (`customer_login`, 5 intentos / 15 min por IP), `login_throttling` en `config/packages/security.yaml` protege los logins de negocio y admin, y `/negocio/recuperar` bloquea la cuenta tras 5 claves de recuperación fallidas (`accountLocked`).
+- **Rate limiting y throttling**: `config/packages/rate_limiter.yaml` protege `/acceso` y los intentos con nombre equivocado en `/p/{token}` (`CustomerLoginThrottle`: solo fallos, `customer_login` 5 / 15 min por IP + cuenta y `customer_login_ip` 20 / 15 min por IP), la generación de códigos de canje (`redeem_code_generation`, 5 / 15 min por tarjeta), `login_throttling` en `config/packages/security.yaml` protege los logins de negocio y admin, y `/negocio/recuperar` bloquea la cuenta tras 5 claves de recuperación fallidas (`accountLocked`).
 - **Protección CSRF**: tokens específicos por acción (`authenticate`, `program_new`, `program_edit_{id}`, `program_archive_{id}`, `program_rule_{id}`, `business_customization`, `whatsapp_template`, `whatsapp_sent_{id}`, `card_action_{id}`, `customer_access`, `customer_portal_{token}`, acciones de admin).
 - **Aislamiento multi-negocio**: todas las operaciones del panel verifican `$entity->getBusiness() === $this->getUser()` y las fichas de cliente validan que exista al menos una tarjeta del cliente en ese negocio.
 - **Bloqueos pesimistas SQL (`LockMode::PESSIMISTIC_WRITE`)**: aplicados en `addStamp()`, `generateRedeemCode()` y `redeemCard()` dentro de `$em->wrapInTransaction(...)` para impedir sellos de más, violación de `oneStampPerDay` o doble canje por clics concurrentes.
@@ -537,6 +594,53 @@ El sistema cuenta con una **plataforma multi-negocio completa, probada y operati
 - **Migraciones Doctrine:** `13 / 13` ejecutadas (`Already at latest version`: `Version20261217190000`) y `doctrine:schema:validate` en verde.
 - **Suite PHPUnit:** `OK (78 tests, 402 assertions)` — 0 errores, 0 fallos, 0 warnings.
 
+### Correcciones de la revisión integral (27 de diciembre de 2026)
+Tras integrar los PR de `develop` (rama `main`, commit `589a565`) se probó el sistema completo en la BD de pruebas y se corrigió:
+- **Límite de clientes del plan** que no se respetaba → `PlanLimitService` en el portal `/p/{token}` (y uso visible en *Cuenta*).
+- **Negocio suspendido/vencido seguía dando de alta clientes** → bloqueado en `PlanLimitService` (los existentes siguen entrando).
+- **Suplantación por teléfono en el portal** (otro nombre sobrescribía la cuenta) → el nombre debe coincidir, nunca se sobrescribe, con rate limiter.
+- **Fuerza bruta del código de canje** → `redeem_code_attempts` (5 fallos invalidan) + `redeem_code_generation` (5 códigos / 15 min por tarjeta).
+- **Clasificación de clientes** → meses desde el alta en el negocio hasta hoy.
+- **Movimientos con hora 00:00** → se guarda y muestra la hora real.
+- **Conteo de programas incluía archivados** → solo activos en Resumen y datos en vivo.
+- **Comprobantes de pago públicos** → `var/uploads/payment_proofs/` + ruta admin `app_admin_subscription_proof` (migración de datos `Version20261227233509`).
+- **Manifest genérico como `text/plain`** → ruta `app_manifest` con `application/manifest+json`.
+- **Color de marca inconsistente / invisible en modo oscuro** → `Business::getBrandColor()` con `#1e3a8a` por defecto, `--lq-brand-ring`, texto de marca con `oklch` relativo y `--lq-on-brand` fijo en estilos `dark`/`light`.
+- **Input de archivo con texto del navegador ("Choose File")** → componente `.lq-file` ("Elegir archivo") en `app-base.js`.
+- Suite: `OK (98 tests, 532 assertions)`. Pendiente: correo de contacto real en las páginas legales.
+
+### Optimización de consultas e índices (27 de diciembre de 2026)
+- Migración `Version20261228034755` (`stamp_transaction.business_id` + 3 índices compuestos) y reescritura de las consultas del panel: ver **3. Índices y rendimiento**.
+- Resumen, Clientes e Inactivos paginados en el servidor; Movimientos y Analíticas con totales en SQL; admin con conteos agrupados.
+- Suite: `OK (103 tests, 577 assertions)` (nuevo `ServerPaginationTest` y prueba unitaria de `business_id`).
+
+### Correcciones tras la QA completa en navegador (28 de diciembre de 2026)
+Se probó todo el sistema en navegador con `loyalty_qr_test` y se corrigieron los 5 problemas encontrados:
+1. **Resumen perdía búsqueda y página tras "+1 Sello"/canje** → `/dashboard?q=&page=` + `redirect_to` (ver 5.4).
+2. **Analíticas contaba a todos como "Otro" en sexo** → el registro guarda `F`/`M`/`O`; `Customer::normalizeSex()` acepta también los valores antiguos (`female`/`male`, `Mujer`/`Hombre`) y `Customer::getSexLabel()` muestra "Femenino/Masculino/Otro" en la ficha. El portal ya no guarda valores fuera de la lista.
+3. **Planes retirados en el select del admin** → `AdminBusinessType` solo ofrece planes activos, más el plan actual del negocio (marcado "· retirado") al editar.
+4. **Sesiones de admin, negocio y cliente se cerraban entre sí** → ver 5.3 (cookie de cliente que no reemplaza sesiones, `invalidate_session: false`, registro desde el navegador del negocio sin iniciar sesión de cliente, `BusinessAreaAccessDeniedHandler`).
+5. **Escáner por teléfono/correo solo mostraba la tarjeta más reciente** → `LoyaltyCardRepository::findByBusinessAndCustomerIdentifier()` devuelve todas (máx. 20) y `scan.html.twig` lista `cardChoices` para elegir.
+- Suite: `OK (113 tests, 640 assertions)` (nuevo `RevisionQaFixesTest`).
+
+Una segunda QA completa encontró 2 problemas más, también corregidos:
+6. **"Marcar pagado" se saltaba un mes en fin de mes** (31/03 + 1 mes daba 01/05) → `SubscriptionController::addMonths()` ajusta al último día del mes destino (31/03 → 30/04, 31/01 → 28/02). Ojo: el día queda ajustado en las renovaciones siguientes (28/02 + 1 mes = 28/03).
+7. **El admin no podía buscar negocios por número de cuenta** → la búsqueda de `/admin` incluye `b.customerNumber` (acepta `LQ-00002` o un parcial como `00002`), y el listado muestra el número bajo el nombre.
+- Suite: `OK (116 tests, 654 assertions)`. Ambos verificados en navegador con `loyalty_qr_test`.
+
+La tercera QA completa dejó 2 cambios de reglas, aplicados también:
+8. **El límite de `/acceso` bloqueaba a clientes legítimos**: contaba también los accesos correctos y solo por IP (5 / 15 min), así que en un negocio con WiFi compartido el 6.º cliente que entraba quedaba bloqueado. Ahora `CustomerLoginThrottle` solo cuenta los **fallos** (cuenta inexistente o nombre que no coincide, en `/acceso` y en `/p/{token}`): 5 por IP + teléfono/correo (adivinar el nombre de una cuenta) y 20 por IP (recorrer teléfonos). Los campos vacíos tampoco gastan intentos.
+9. **Teléfonos solo de México: únicamente 10 dígitos, sin código de país** (`App\Util\PhoneNumber`). Antes `+52 229…` se guardaba como `52229…`: no lo encontraba el escáner ni `/acceso` con el número de 10 dígitos, y la misma persona podía registrarse dos veces. Regla actual (cliente en `/p/{token}` y WhatsApp del negocio en el admin):
+   - Solo se aceptan números, exactamente 10 (`PhoneNumber::isValid`, `/^\d{10}\z/`). No se aceptan `+`, espacios, guiones ni paréntesis, y como son 10 exactos tampoco cabe el `52`. Lo inválido se **rechaza** (no se "limpia"): "Tu WhatsApp debe tener únicamente 10 dígitos, sin código de país (ej. 2291234567)."
+   - En el navegador, `[data-phone-input]` (`app-base.js`) borra al vuelo cualquier signo al escribir o pegar y `maxlength="10"` impide teclear más. Lo pegado no se recorta: pegar `+52 229 123 4567` deja 12 dígitos y el formulario no se envía hasta quitar el `52` (recortar daría en silencio un número equivocado).
+   - Cada campo muestra el texto de ayuda "Únicamente 10 dígitos, sin código de país". En la interfaz no se usa la palabra "lada": mucha gente la entiende como los 3 primeros dígitos del número (la región), no como el código de país.
+   - Al **buscar** (`/acceso`, escáner) se sigue tolerando que escriban `+52`, espacios o guiones (`PhoneNumber::normalize`).
+   - El código de país solo se agrega al abrir WhatsApp (`BrandThemeService`, el que configura el negocio, `52` por defecto; etiqueta "Código de país para WhatsApp (México: 52)"). La migración `Version20261228220000` limpia los datos guardados antes de la regla.
+- Suite: `OK (137 tests, 737 assertions)` (nuevos `PhoneAndAccessLimitTest` y `PhoneNumberTest`), verificados en navegador con `loyalty_qr_test`.
+10. **Alta de programa sin validar en servidor**: con un POST directo (saltando el `required` del HTML) se creaba un programa sin nombre o sin recompensa. `RewardProgramController::new()` ahora los exige (mismo mensaje que `edit()`: "Completa el nombre del programa y la recompensa.") y, igual que al topar el límite de programas del plan, vuelve a pintar el formulario con lo capturado (HTTP 422) en vez de redirigir y vaciarlo.
+11. **Variables de plantilla ilegibles en modo claro**: los chips `.token-chip` (`{cliente}`, `{negocio}`…, en Personalización e Inactivos) son `<button>` y no heredaban el color del texto: quedaban blanco sobre blanco. Ahora usan `color: var(--lq-text-primary)` (contraste 17.8:1 en claro, 16.2:1 en oscuro). `dashboard.css` pasa a `?v=20261228b`.
+- Suite: `OK (151 tests, 798 assertions)` (incluye la regla estricta de teléfono del punto 9 y `app-base.js?v=20261228`), verificados en navegador con `loyalty_qr_test`.
+
 ### Inventario de funcionalidades completadas
 - [x] Panel de administración (`/admin/*`) con firewall propio, alta/edición/suspensión con modal/borrado de negocios, reinicio de acceso, planes de suscripción, aprobación/rechazo de pagos manuales y datos bancarios.
 - [x] Comando CLI `php bin/console app:admin:create` para alta y recuperación de administradores.
@@ -548,7 +652,7 @@ El sistema cuenta con una **plataforma multi-negocio completa, probada y operati
 - [x] Canje de premios protegido con `PESSIMISTIC_WRITE`, `reward_token` único y **código aleatorio de 6 dígitos enviado por WhatsApp con validez de 5 minutos** en todas las pantallas de canje.
 - [x] PWA dinámica por negocio (manifest + iconos GD con ETag + service worker + banner de instalación Android/iOS).
 - [x] Modo oscuro global con tokens `--lq-*` compartidos y páginas legales (`/terminos`, `/privacidad`).
-- [x] Suite de pruebas automatizadas (10 suites funcionales + 2 suites unitarias = 78 tests, 402 assertions).
+- [x] Suite de pruebas automatizadas (15 suites funcionales + 5 suites unitarias = 151 tests, 798 assertions al 2026-12-28).
 
 ---
 
@@ -558,14 +662,14 @@ El sistema cuenta con una **plataforma multi-negocio completa, probada y operati
 
 1. **Cambios sin commit en Git**: los cambios del 17 de diciembre (acceso directo de clientes, verificación de canje por WhatsApp, clasificación Nuevo/Frecuente/Leal, limpieza de código sin uso y documentación) están en el árbol de trabajo listos para organizarse en commits atómicos siguiendo Conventional Commits. Además, `config/reference.php` aparece modificado únicamente por fin de línea (`LF` vs `CRLF`) y conviene restaurarlo (`git checkout -- config/reference.php`) antes de commitear.
 2. **Placeholders de correo en páginas legales**: `templates/legal/privacy.html.twig` (línea 67) y `templates/legal/terms.html.twig` (línea 109) aún contienen el marcador `[correo de contacto de jgorapx-sys]`. Reemplazar por el correo oficial de contacto antes de publicar.
-3. **Versiones de cache-busting `?v=` desalineadas en plantillas**: `dashboard.css` se referencia con `?v=20261211`, `?v=20261216` y `?v=20261217` según la vista (y `customer-portal.css` mezcla `?v=20261211` y `?v=20261216`). Unificar la versión en las vistas que comparten hoja de estilos evita estilos viejos cacheados en el navegador.
-4. **Placeholder menor en `/dashboard/escanear`**: el input de búsqueda de `templates/business/scan.html.twig` dice *"Pega la URL del QR, token o correo del cliente..."*, pero `LoyaltyCardRepository` ya busca también por **teléfono** (y normaliza dígitos); conviene actualizar ese texto para que el operador lo sepa.
+3. ~~**Versiones de cache-busting `?v=` desalineadas en plantillas**~~ (resuelto el 27/12/2026: unificadas en `20261227`; hoy `dashboard.css` va en `20261228`). Antes: `dashboard.css` se referencia con `?v=20261211`, `?v=20261216` y `?v=20261217` según la vista (y `customer-portal.css` mezcla `?v=20261211` y `?v=20261216`). Unificar la versión en las vistas que comparten hoja de estilos evita estilos viejos cacheados en el navegador.
+4. ~~**Placeholder menor en `/dashboard/escanear`**~~ (resuelto el 28/12/2026: ahora menciona el teléfono). Antes: el input de búsqueda de `templates/business/scan.html.twig` dice *"Pega la URL del QR, token o correo del cliente..."*, pero `LoyaltyCardRepository` ya busca también por **teléfono** (y normaliza dígitos); conviene actualizar ese texto para que el operador lo sepa.
 
 ### B. Consideraciones técnicas y de seguridad a valorar
 
-1. **Balance de seguridad en acceso directo de clientes (`/acceso`)**: entrar solo con nombre + correo o teléfono elimina fricción y dependencia de SMTP, y el canje de premios está fuertemente protegido por el código de 5 minutos enviado al WhatsApp real del titular. Aun así, cualquier persona que conozca el nombre exacto y el teléfono/correo de un cliente podría abrir `/mi-tarjeta` y ver su progreso o datos básicos. El `customer_login` rate limiter mitiga intentos masivos; si a futuro se requiere mayor privacidad de lectura, considerar un código de verificación opcional.
-2. **Límite de intentos fallidos sobre `redeem_code`**: actualmente `redeemCard()` exige estar autenticado como el negocio dueño de la tarjeta y el código caduca en 5 minutos, pero no limita cuántos códigos erróneos se pueden probar dentro de esos 5 minutos. Agregar un contador (por ejemplo, invalidar el código tras 5 intentos incorrectos) cerraría cualquier intento de adivinación en caja.
-3. **Granularidad diaria en `StampTransaction::setCreatedAt()`**: en `src/Entity/StampTransaction.php` (línea 112), el setter sigue aplicando `$createdAt->setTime(0, 0, 0)`. Funciona bien con el desempate por `id DESC`, pero si se desea mostrar la hora exacta del sello/canje en movimientos o en la tarjeta del cliente, habrá que conservar hora/minuto/segundo (las consultas de `hasEarnedStampToday` y rangos ya operan con `>= start` y `< end`).
+1. **Balance de seguridad en acceso directo de clientes (`/acceso`)**: entrar solo con nombre + correo o teléfono elimina fricción y dependencia de SMTP, y el canje de premios está fuertemente protegido por el código de 5 minutos enviado al WhatsApp real del titular. Aun así, cualquier persona que conozca el nombre exacto y el teléfono/correo de un cliente podría abrir `/mi-tarjeta` y ver su progreso o datos básicos. `CustomerLoginThrottle` mitiga intentos masivos (solo cuentan los fallos: 5 por IP + cuenta y 20 por IP cada 15 min); si a futuro se requiere mayor privacidad de lectura, considerar un código de verificación opcional.
+2. ~~**Límite de intentos fallidos sobre `redeem_code`**~~ (resuelto el 27/12/2026: `redeem_code_attempts`, ver 5.7). Antes: `redeemCard()` exige estar autenticado como el negocio dueño de la tarjeta y el código caduca en 5 minutos, pero no limita cuántos códigos erróneos se pueden probar dentro de esos 5 minutos. Agregar un contador (por ejemplo, invalidar el código tras 5 intentos incorrectos) cerraría cualquier intento de adivinación en caja.
+3. ~~**Granularidad diaria en `StampTransaction::setCreatedAt()`**~~ (resuelto el 27/12/2026: se guarda la hora real y las vistas la muestran). Antes: en `src/Entity/StampTransaction.php` (línea 112), el setter sigue aplicando `$createdAt->setTime(0, 0, 0)`. Funciona bien con el desempate por `id DESC`, pero si se desea mostrar la hora exacta del sello/canje en movimientos o en la tarjeta del cliente, habrá que conservar hora/minuto/segundo (las consultas de `hasEarnedStampToday` y rangos ya operan con `>= start` y `< end`).
 4. **Mensaje de WhatsApp de canje configurable**: hoy usa la constante fija `BrandThemeService::DEFAULT_REDEEM_WHATSAPP_TEMPLATE`. Si algún comercio pide personalizar el texto del mensaje de verificación, podría agregarse en `/dashboard/personalizacion` validando que siempre incluya `{codigo}`.
 
 ### C. Pendientes antes de pasar a producción
@@ -573,10 +677,12 @@ El sistema cuenta con una **plataforma multi-negocio completa, probada y operati
 1. **Verificación manual en dispositivos reales (HTTPS)**: probar el banner de instalación PWA (`beforeinstallprompt` en Android Chrome/Edge e instructivo manual en iOS Safari) y el flujo de apertura de `wa.me` + captura de código de 5 minutos desde celular real a través de un túnel HTTPS o dominio de staging.
 2. **Variables de entorno y limpieza de repositorio**:
    - Definir un `APP_SECRET` seguro en producción (en `.env` está vacío).
+   - Subir `innodb_buffer_pool_size` en MySQL/MariaDB (XAMPP trae 16M; ver 3. Índices y rendimiento).
    - Configurar `APP_ENV=prod`, caché compilado, HTTPS obligatorio y respaldos periódicos de BD + `public/uploads/{logos,covers,payment_proofs}/`.
    - Configurar `MAILER_DSN` real únicamente si en el futuro se habilitan correos salientes (hoy está en `null://null` y ningún flujo activo depende de SMTP).
    - Evaluar si mantener o retirar `composer.phar` de la raíz del repositorio.
 3. **Mejoras funcionales opcionales (siguiente etapa)**:
    - Exportación CSV/Excel de movimientos y cartera de clientes (incluyendo su nivel `Nuevo`/`Frecuente`/`Leal`).
-   - Búsqueda y paginación en tabla de tarjetas del Resumen si un negocio supera cientos de clientes activos simultáneos.
+   - ~~Búsqueda y paginación en tabla de tarjetas del Resumen~~ (resuelto el 27/12/2026, en el servidor).
+   - Paginar los movimientos **dentro de un día** en `/dashboard/movimientos` si un negocio llega a miles de movimientos diarios (hoy cada día de la página se muestra completo; el SQL ya es rápido, el costo es dibujar la tabla).
    - Integración opcional con WhatsApp Cloud API (si algún negocio quiere envío automático del código de 6 dígitos sin abrir la app de WhatsApp manualmente).

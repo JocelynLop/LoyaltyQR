@@ -16,8 +16,8 @@ use Symfony\Component\Routing\Attribute\Route;
  * Cada negocio obtiene su propio manifest (color y nombre de marca) y su propio icono
  * (logotipo centrado sobre su color de marca, o sus iniciales si no subió logotipo), para
  * que "Agregar a pantalla de inicio" desde la tarjeta de UN negocio muestre su marca, no
- * un icono genérico igual para todos. El manifest/icono genérico (`public/manifest.webmanifest`,
- * `public/icons/*`) se mantiene como respaldo para pantallas sin un negocio en contexto
+ * un icono genérico igual para todos. El manifest genérico (ruta `/manifest.webmanifest`, `genericManifest()`) y los
+ * iconos `public/icons/*` se mantienen como respaldo para pantallas sin un negocio en contexto
  * (`/acceso`, `/mi-tarjeta` global con varios negocios).
  *
  * Público (sin `IsGranted`): el navegador los pide sin sesión al evaluar la instalación.
@@ -28,7 +28,7 @@ class PwaController extends AbstractController
     public function manifest(Business $business, PwaIconService $iconService): JsonResponse
     {
         $name = $business->getBusinessName() ?? 'Loyalty QR';
-        $color = $this->isValidHex($business->getPrimaryColor()) ? $business->getPrimaryColor() : '#0f172a';
+        $color = $business->getBrandColor();
         $version = $iconService->fingerprint($business);
 
         $manifest = [
@@ -57,7 +57,39 @@ class PwaController extends AbstractController
             ],
         ];
 
+        return $this->manifestResponse($manifest);
+    }
+
+    /**
+     * Manifest genérico de respaldo (pantallas sin un negocio en contexto). Antes era un
+     * archivo estático `public/manifest.webmanifest`, que algunos servidores entregaban como
+     * `text/plain`; como ruta siempre sale con `application/manifest+json`.
+     */
+    #[Route('/manifest.webmanifest', name: 'app_manifest', methods: ['GET'])]
+    public function genericManifest(): JsonResponse
+    {
+        return $this->manifestResponse([
+            'name' => 'Loyalty QR — Mi tarjeta',
+            'short_name' => 'Loyalty QR',
+            'description' => 'Consulta tus tarjetas digitales de sellos y tus códigos QR de recompensas.',
+            'start_url' => $this->generateUrl('app_customer_lookup'),
+            'scope' => '/',
+            'display' => 'standalone',
+            'background_color' => '#0f172a',
+            'theme_color' => '#0f172a',
+            'lang' => 'es-MX',
+            'icons' => [
+                ['src' => '/icons/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any maskable'],
+                ['src' => '/icons/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any maskable'],
+            ],
+        ]);
+    }
+
+    /** @param array<string, mixed> $manifest */
+    private function manifestResponse(array $manifest): JsonResponse
+    {
         $response = new JsonResponse($manifest);
+        $response->headers->set('Content-Type', 'application/manifest+json');
         $response->headers->set('Cache-Control', 'public, max-age=3600');
 
         return $response;
@@ -78,10 +110,5 @@ class PwaController extends AbstractController
         $response->headers->set('ETag', $etag);
 
         return $response;
-    }
-
-    private function isValidHex(?string $hex): bool
-    {
-        return $hex !== null && preg_match('/^#[0-9a-fA-F]{6}$/', $hex) === 1;
     }
 }

@@ -227,6 +227,69 @@ class CriticalFlowsTest extends WebTestCase
         );
     }
 
+    public function testRedeemCodeIsInvalidatedAfterFiveWrongAttempts(): void
+    {
+        $business = $this->createBusiness('canje-fuerza@example.com', 'password123');
+        $program = $this->createProgram($business, requiredStamps: 1);
+        $card = $this->createCardWithCustomer($business, $program, 'canje-fuerza-cliente@example.com');
+        $this->client->loginUser($business);
+
+        $this->stampCard($card);
+        $card = $this->reloadCard($card->getId());
+        $rewardToken = (string) $card->getRewardToken();
+        $this->generateRedeemCode($card);
+        $validCode = (string) $this->reloadCard($card->getId())->getRedeemCode();
+        $wrongCode = $validCode === '000000' ? '999999' : '000000';
+
+        for ($i = 1; $i <= 4; $i++) {
+            $this->redeemCard($card, $rewardToken, $wrongCode);
+            $this->assertSame($i, $this->reloadCard($card->getId())->getRedeemCodeAttempts());
+        }
+        $this->assertSame($validCode, $this->reloadCard($card->getId())->getRedeemCode(), 'Con 4 fallos el código sigue vigente.');
+
+        // 5º fallo: el código se invalida y ni siquiera el correcto sirve ya.
+        $this->redeemCard($card, $rewardToken, $wrongCode);
+        $card = $this->reloadCard($card->getId());
+        $this->assertNull($card->getRedeemCode());
+        $this->assertSame(0, $card->getRedeemCodeAttempts());
+
+        $this->redeemCard($card, $rewardToken, $validCode);
+        $this->assertSame(0, $this->reloadCard($card->getId())->getRedeemedCount());
+
+        // Un código nuevo arranca con el contador en cero y canjea normal.
+        $this->generateRedeemCode($card);
+        $card = $this->reloadCard($card->getId());
+        $this->assertSame(0, $card->getRedeemCodeAttempts());
+        $this->redeemCard($card, $rewardToken, (string) $card->getRedeemCode());
+        $this->assertSame(1, $this->reloadCard($card->getId())->getRedeemedCount());
+    }
+
+    public function testRedeemCodeGenerationIsRateLimitedPerCard(): void
+    {
+        $business = $this->createBusiness('canje-limite@example.com', 'password123');
+        $program = $this->createProgram($business, requiredStamps: 1);
+        $card = $this->createCardWithCustomer($business, $program, 'canje-limite-cliente@example.com');
+        $this->client->loginUser($business);
+        $this->stampCard($card);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->assertTrue($this->generateRedeemCode($card)['ok']);
+        }
+
+        $this->client->request('GET', '/dashboard');
+        $this->client->request(
+            'POST',
+            '/dashboard/card/' . $card->getId() . '/redeem-code',
+            ['_token' => $this->csrfToken('card_action_' . $card->getId())],
+            [],
+            ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_ACCEPT' => 'application/json'],
+        );
+        $this->assertResponseStatusCodeSame(429);
+        $json = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertFalse($json['ok']);
+        $this->assertStringContainsString('demasiados códigos', $json['error']);
+    }
+
     public function testBusinessCannotStampOrViewAnotherBusinessCard(): void
     {
         $businessA = $this->createBusiness('negocio-a@example.com', 'password123');

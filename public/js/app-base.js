@@ -192,4 +192,80 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     });
+
+    // Campos de teléfono `[data-phone-input]` (WhatsApp del cliente en `/p/{token}` y del
+    // negocio en el panel admin): ÚNICAMENTE 10 dígitos, sin código de país
+    // (`App\Util\PhoneNumber::isValid`, el servidor vuelve a validar).
+    // - Al escribir o pegar se borra todo lo que no sea número (`+`, espacios, guiones,
+    //   paréntesis). `maxlength="10"` impide teclear más de 10.
+    // - Lo pegado NO se recorta: si alguien pega `+52 229 123 4567` quedan 12 dígitos y el
+    //   formulario no se envía hasta que quite el `52` (recortarlo a 10 daría en silencio
+    //   un número equivocado, `5222912345`).
+    // - El mensaje del navegador es el mismo texto de ayuda del campo (`title`).
+    const PHONE_DIGITS = 10;
+    document.querySelectorAll('input[data-phone-input]').forEach((input) => {
+        const message = input.getAttribute('title') || 'Únicamente 10 dígitos, sin código de país';
+        const check = () => {
+            const value = input.value;
+            input.setCustomValidity(value === '' || value.length === PHONE_DIGITS ? '' : message);
+        };
+        const keepDigits = () => {
+            const digits = input.value.replace(/\D+/g, '');
+            if (digits !== input.value) {
+                input.value = digits;
+            }
+            check();
+        };
+
+        input.addEventListener('input', keepDigits);
+        input.addEventListener('paste', (e) => {
+            const pasted = (e.clipboardData || window.clipboardData)?.getData('text') ?? '';
+            e.preventDefault();
+            const start = input.selectionStart ?? input.value.length;
+            const end = input.selectionEnd ?? input.value.length;
+            const digits = pasted.replace(/\D+/g, '');
+            input.value = input.value.slice(0, start) + digits + input.value.slice(end);
+            const caret = start + digits.length;
+            input.setSelectionRange(caret, caret);
+            keepDigits();
+        });
+        keepDigits();
+    });
+
+    // Selector de archivo en español. El texto del botón nativo ("Choose File" / "No file
+    // chosen") lo pone el navegador según SU idioma y no se puede cambiar con CSS, así que
+    // cada `input.dash-input--file` se envuelve con un botón y una etiqueta propios. El input
+    // real sigue en el DOM (solo oculto visualmente): conserva foco por teclado, `required`,
+    // el envío del formulario y los listeners `change` de otros scripts (vista previa de
+    // Personalización). Sin JS se ve el control nativo, que también funciona.
+    document.querySelectorAll('input[type="file"].dash-input--file').forEach((input) => {
+        if (!input.id || input.closest('.lq-file')) {
+            return;
+        }
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'lq-file';
+        input.parentNode.insertBefore(wrapper, input);
+        wrapper.appendChild(input);
+        input.classList.add('lq-file-input');
+
+        const button = document.createElement('label');
+        button.className = 'lq-file-btn';
+        button.htmlFor = input.id;
+        button.textContent = 'Elegir archivo';
+
+        const name = document.createElement('span');
+        name.className = 'lq-file-name';
+        name.setAttribute('aria-live', 'polite');
+
+        wrapper.append(button, name);
+
+        const paint = () => {
+            const file = input.files && input.files[0];
+            name.textContent = file ? file.name : 'Ningún archivo seleccionado';
+            wrapper.classList.toggle('has-file', Boolean(file));
+        };
+        input.addEventListener('change', paint);
+        paint();
+    });
 });

@@ -152,8 +152,8 @@ class AdminPanelTest extends WebTestCase
         ]);
         $this->client->submit($form);
 
-        $this->assertResponseRedirects('/program/new');
-        $this->client->followRedirect();
+        // Se vuelve a pintar el formulario (422) con el aviso, sin vaciar lo capturado.
+        $this->assertResponseStatusCodeSame(422);
         $this->assertStringContainsString('Alcanzaste el límite', (string) $this->client->getResponse()->getContent());
 
         $count = $this->em->getRepository(RewardProgram::class)->count(['business' => $business]);

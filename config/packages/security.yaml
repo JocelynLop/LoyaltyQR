@@ -38,6 +38,11 @@ security:
             custom_authenticator: App\Security\AdminAuthenticator
             logout:
                 path: app_admin_logout
+                # Admin y negocio/cliente comparten la sesión PHP del navegador (cada firewall
+                # guarda su token en su propia clave: `_security_admin` / `_security_main`).
+                # Invalidar la sesión completa al salir cerraba también el otro panel; así solo
+                # se borra el token de este firewall.
+                invalidate_session: false
             login_throttling:
                 max_attempts: 5
                 interval: '15 minutes'
@@ -51,8 +56,14 @@ security:
             # re-login por la cookie remember_me (ver BusinessUserChecker). Se
             # auto-ignora para Customer (instanceof-guard).
             user_checker: App\Security\BusinessUserChecker
+            # Un cliente (o cualquier no-negocio) que abre una ruta del panel de negocio se
+            # manda al login en vez de ver un 403 (ver BusinessAreaAccessDeniedHandler).
+            access_denied_handler: App\Security\BusinessAreaAccessDeniedHandler
             logout:
                 path: app_logout
+                # Igual que en `admin`: salir como negocio/cliente (o el cierre forzado por
+                # suspensión en BusinessAccessSubscriber) no debe cerrar la sesión del admin.
+                invalidate_session: false
                 # where to redirect after logout
                 # target: app_any_route
 

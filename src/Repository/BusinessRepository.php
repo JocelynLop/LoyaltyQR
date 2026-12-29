@@ -48,8 +48,10 @@ class BusinessRepository extends ServiceEntityRepository implements PasswordUpgr
         }
 
         return $this->createQueryBuilder('b')
-            ->andWhere('LOWER(b.username) = :username')
-            ->setParameter('username', mb_strtolower($clean))
+        // Sin LOWER(): la collation de la columna (`*_ci`) ya compara sin distinguir mayúsculas,
+        // y así se usa su índice UNIQUE en vez de recorrer la tabla.
+            ->andWhere('b.username = :username')
+            ->setParameter('username', $clean)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
@@ -64,8 +66,10 @@ class BusinessRepository extends ServiceEntityRepository implements PasswordUpgr
         }
 
         return $this->createQueryBuilder('b')
-            ->andWhere('LOWER(b.email) = :email')
-            ->setParameter('email', mb_strtolower($clean))
+        // Sin LOWER(): la collation de la columna (`*_ci`) ya compara sin distinguir mayúsculas,
+        // y así se usa su índice UNIQUE en vez de recorrer la tabla.
+            ->andWhere('b.email = :email')
+            ->setParameter('email', $clean)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();

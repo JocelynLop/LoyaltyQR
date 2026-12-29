@@ -20,6 +20,11 @@ use Doctrine\ORM\Mapping as ORM;
  *    registra una transacción tipo `redeem`.
  */
 #[ORM\Entity(repositoryClass: LoyaltyCardRepository::class)]
+// `idx_card_business_customer` (migración Version20261228034716): conteo de clientes distintos
+// del plan, "¿ya es cliente de este negocio?" y agrupar por cliente (índice cubriente). Se
+// conserva el índice simple de la FK `business_id` que crea Doctrine: sirve para listar las
+// tarjetas del negocio en orden de alta (`ORDER BY id`, la PK va implícita en el índice).
+#[ORM\Index(name: 'idx_card_business_customer', columns: ['business_id', 'customer_id'])]
 class LoyaltyCard
 {
     /** Identificador único autoincremental de la tarjeta. */
@@ -77,6 +82,14 @@ class LoyaltyCard
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $redeemCodeExpiresAt = null;
 
+    /**
+     * Intentos fallidos con el código vigente. Al llegar a
+     * `BusinessDashboardController::REDEEM_CODE_MAX_ATTEMPTS` el código se invalida y hay
+     * que generar otro (evita adivinar el código de 6 dígitos por fuerza bruta).
+     */
+    #[ORM\Column(options: ['default' => 0])]
+    private int $redeemCodeAttempts = 0;
+
     /** Fecha y hora de emisión de la tarjeta. */
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
@@ -98,7 +111,7 @@ class LoyaltyCard
      *
      * @var Collection<int, StampTransaction>
      */
-    #[ORM\OneToMany(targetEntity: StampTransaction::class, mappedBy: 'loyaltyCard')]
+    #[ORM\OneToMany(targetEntity: StampTransaction::class, mappedBy: 'loyaltyCard', fetch: 'EXTRA_LAZY')]
     private Collection $transactions;
 
     public function __construct()
@@ -251,6 +264,27 @@ class LoyaltyCard
     {
         $this->redeemCode = null;
         $this->redeemCodeExpiresAt = null;
+        $this->redeemCodeAttempts = 0;
+
+        return $this;
+    }
+
+    /** Intentos fallidos acumulados con el código de canje vigente. */
+    public function getRedeemCodeAttempts(): int
+    {
+        return $this->redeemCodeAttempts;
+    }
+
+    /** Suma un intento fallido y devuelve el total (el controlador invalida el código al llegar al máximo). */
+    public function registerFailedRedeemAttempt(): int
+    {
+        return ++$this->redeemCodeAttempts;
+    }
+
+    /** Reinicia el contador de fallos (se llama al generar un código nuevo). */
+    public function resetRedeemCodeAttempts(): static
+    {
+        $this->redeemCodeAttempts = 0;
 
         return $this;
     }

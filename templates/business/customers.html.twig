@@ -9,13 +9,14 @@
       "Ver información" hacia `customer_detail.html.twig`.
     - `settings`: qué datos pide el negocio al registrar un cliente nuevo
       (`Business::askEmail/askSex/askBirthdate`).
-    Variables: `business`, `tab`, y en `list`: `rows`, `search`, `totalCount`.
+    Variables: `business`, `tab`, y en `list`: `rows` (página actual), `search`, `tierFilter`, `tierCounts`,
+    `totalCount` (todas las coincidencias) y `pagination` (ver `_pagination.html.twig`).
 #}
 
 {% block title %}Clientes — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261217">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261228b">
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261209">
 {% endblock %}
 
@@ -163,6 +164,12 @@
                             </tbody>
                         </table>
                     </div>
+                    {% include 'business/_pagination.html.twig' with {
+                        route: 'app_business_clients',
+                        params: {q: search, tier: tierFilter},
+                        pagination: pagination,
+                        itemLabel: 'clientes',
+                    } only %}
                 {% endif %}
             </section>
         {% endif %}

@@ -7,13 +7,13 @@
     - `account` (por defecto): usuario/contraseña/clave de recuperación, exige la
       contraseña actual.
     - `subscription`: plan, vencimiento y comprobante de pago.
-    Variables: `business`, `paymentSettings`, `error`, `tab`.
+    Variables: `business`, `paymentSettings`, `error`, `tab`, `usage` ({programs, customers}: uso real vs. límites del plan).
 #}
 
 {% block title %}Mi cuenta — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261228b">
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261209">
 {% endblock %}
 
@@ -59,8 +59,13 @@
                     <div class="dash-field">
                         <span class="dash-label">Límites</span>
                         <p class="dash-input" style="background:var(--lq-bg-subtle);">
-                            {{ business.programLimit ?? 'Sin límite' }} programas · {{ business.customerLimit ?? 'Sin límite' }} clientes
+                            {{ usage.programs }} / {{ business.programLimit ?? 'Sin límite' }} programas activos · {{ usage.customers }} / {{ business.customerLimit ?? 'Sin límite' }} clientes
                         </p>
+                        {% if business.customerLimit is not null and usage.customers >= business.customerLimit %}
+                            <div class="dash-flash dash-flash--error" role="status">
+                                Llegaste al límite de clientes de tu plan: los clientes nuevos no podrán obtener su tarjeta (los que ya tienen una siguen funcionando normal). Contacta al administrador para ampliarlo.
+                            </div>
+                        {% endif %}
                     </div>
                     <div class="dash-field">
                         <span class="dash-label">Vencimiento</span>

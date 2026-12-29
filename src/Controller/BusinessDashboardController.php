@@ -19,6 +19,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -40,13 +41,28 @@ class BusinessDashboardController extends AbstractController
 {
     /** Validez del código aleatorio de verificación enviado por WhatsApp (5 minutos). */
     public const REDEEM_CODE_TTL_SECONDS = 300;
+
+    /** Intentos fallidos permitidos por código de canje antes de invalidarlo. */
+    public const REDEEM_CODE_MAX_ATTEMPTS = 5;
+
+    /** Tarjetas por página en la tabla del Resumen (misma cantidad que la paginación anterior). */
+    public const DASHBOARD_CARDS_PER_PAGE = 10;
+
+    /** Tarjetas por página en la pantalla de Inactivos. */
+    public const INACTIVE_PER_PAGE = 50;
     /**
      * Pantalla principal del dashboard: KPIs (incluido el conteo de programas, con link a
      * `programs()`) y la tabla de tarjetas emitidas a clientes (con actualización en vivo).
      * La cuadrícula de programas con su QR ya NO vive aquí, ver `programs()` más abajo.
+     *
+     * La tabla se pagina en el servidor (`DASHBOARD_CARDS_PER_PAGE`) y `dashboard.js` pide las
+     * demás páginas/búsquedas a `liveData()`. La carga inicial respeta `?q=` y `?page=`
+     * (2026-12-28): el JS mantiene la URL sincronizada y las acciones de la tabla (+1 Sello,
+     * canje) regresan a esa misma URL, así el negocio no pierde su búsqueda ni su página.
      */
     #[Route('/dashboard', name: 'app_business_dashboard')]
     public function index(
+        Request $request,
         RewardProgramRepository $programRepository,
         LoyaltyCardRepository $cardRepository,
         StampTransactionRepository $transactionRepository,
@@ -57,6 +73,8 @@ class BusinessDashboardController extends AbstractController
 
         $snapshot = $this->buildDashboardSnapshot(
             $business,
+            $this->readDashboardSearch($request),
+            max(1, $request->query->getInt('page', 1)),
             $programRepository,
             $cardRepository,
             $transactionRepository,
@@ -65,13 +83,21 @@ class BusinessDashboardController extends AbstractController
 
         return $this->render('business/dashboard.html.twig', [
             'business' => $business,
-            'programCount' => count($snapshot['programs']),
+            'programCount' => $snapshot['activeProgramCount'],
+            'cardCount' => $snapshot['cardCount'],
             'cards' => $snapshot['cards'],
+            'cardsPagination' => $snapshot['pagination'],
             'todayMovementsCount' => $snapshot['todayMovementsCount'],
             'inactiveCount' => $snapshot['inactiveCount'],
             'stampedTodayMap' => $snapshot['stampedTodayMap'],
             'dashboardSignature' => $snapshot['signature'],
         ]);
+    }
+
+    /** Texto buscado en la tabla del Resumen (`?q=`), recortado a 100 caracteres. */
+    private function readDashboardSearch(Request $request): string
+    {
+        return mb_substr(trim($request->query->getString('q', '')), 0, 100);
     }
 
     /**
@@ -125,6 +151,7 @@ class BusinessDashboardController extends AbstractController
     /**
      * Endpoint JSON consultado periódicamente por `dashboard.js` (cada 3.5 s) para refrescar
      * sin recargar la página cuando un cliente se registra, recibe un sello o canjea un premio.
+     * También atiende la búsqueda y el cambio de página de la tabla (`?q=` y `?page=`).
      *
      * Compara la firma SHA-1 actual contra el parámetro `?since=` recibido; si no hay cambios,
      * responde `changed: false` sin re-renderizar la tabla HTML para ahorrar ancho de banda.
@@ -142,6 +169,8 @@ class BusinessDashboardController extends AbstractController
 
         $snapshot = $this->buildDashboardSnapshot(
             $business,
+            $this->readDashboardSearch($request),
+            max(1, $request->query->getInt('page', 1)),
             $programRepository,
             $cardRepository,
             $transactionRepository,
@@ -160,6 +189,8 @@ class BusinessDashboardController extends AbstractController
         $cardsHtml = $this->renderView('business/_cards_table.html.twig', [
             'cards' => $snapshot['cards'],
             'stampedTodayMap' => $snapshot['stampedTodayMap'],
+            'search' => $snapshot['pagination']['search'],
+            'page' => $snapshot['pagination']['page'],
         ]);
 
         return $this->json([
@@ -167,11 +198,12 @@ class BusinessDashboardController extends AbstractController
             'changed' => true,
             'signature' => $snapshot['signature'],
             'stats' => [
-                'programs' => count($snapshot['programs']),
-                'cards' => count($snapshot['cards']),
+                'programs' => $snapshot['activeProgramCount'],
+                'cards' => $snapshot['cardCount'],
                 'todayMovements' => $snapshot['todayMovementsCount'],
                 'inactive' => $snapshot['inactiveCount'],
             ],
+            'pagination' => $snapshot['pagination'],
             'cardsHtml' => $cardsHtml,
         ]);
     }
@@ -179,16 +211,22 @@ class BusinessDashboardController extends AbstractController
     /**
      * Construye una instantánea consistente del estado actual del negocio para `index()` y `liveData()`.
      *
-     * Incluye:
-     * - Auto-sanación (healing): si alguna tarjeta ya alcanzó sus sellos requeridos pero aún no tiene
-     *   `status = 'reward_ready'` o le falta `rewardToken`, la corrige automáticamente y persiste.
-     * - Cálculo de métricas del día (`todayMovementsCount`) y clientes con 30+ días inactivos.
-     * - Mapa `stampedTodayMap` para programas con límite de 1 sello por día.
-     * - Firma determinista `sha1` usada para detectar cambios en el polling en tiempo real.
+     * Rendimiento (2026-12-27): antes cargaba TODAS las tarjetas del negocio y consultaba
+     * "¿selló hoy?" tarjeta por tarjeta (con 20,000 clientes: ~10,000 consultas y 10 s cada
+     * 3.5 s). Ahora todo son conteos o consultas acotadas a la página visible:
+     * - Auto-sanación (healing): solo se cargan las tarjetas que ya alcanzaron sus sellos pero
+     *   no tienen `status = 'reward_ready'` o `rewardToken` (normalmente ninguna).
+     * - KPIs con `COUNT`: tarjetas, movimientos de hoy y clientes con 30+ días inactivos.
+     * - Tabla: una página de `DASHBOARD_CARDS_PER_PAGE` tarjetas (más recientes primero), con
+     *   la búsqueda aplicada en SQL.
+     * - Mapa `stampedTodayMap` (programas de 1 sello por día) en UNA consulta para la página.
+     * - Firma determinista `sha1` (KPIs + búsqueda/página + filas visibles) para el polling.
      *
      * @return array{
-     *     programs: list<\App\Entity\RewardProgram>,
+     *     activeProgramCount: int,
+     *     cardCount: int,
      *     cards: list<LoyaltyCard>,
+     *     pagination: array{page: int, totalPages: int, matched: int, perPage: int, search: string},
      *     todayMovementsCount: int,
      *     inactiveCount: int,
      *     stampedTodayMap: array<int, bool>,
@@ -197,65 +235,90 @@ class BusinessDashboardController extends AbstractController
      */
     private function buildDashboardSnapshot(
         Business $business,
+        string $search,
+        int $page,
         RewardProgramRepository $programRepository,
         LoyaltyCardRepository $cardRepository,
         StampTransactionRepository $transactionRepository,
         EntityManagerInterface $em,
     ): array {
-        $programs = $programRepository->findBy(['business' => $business], ['id' => 'DESC']);
-        $cards = $cardRepository->findBy(['business' => $business], ['id' => 'DESC']);
+        // Solo los activos cuentan en el resumen (los archivados no ocupan lugar del plan).
+        $activeProgramCount = $programRepository->countActiveByBusiness($business);
 
-        $healed = false;
-        foreach ($cards as $card) {
-            $required = max(1, $card->getProgram()?->getRequiredStamps() ?? 1);
-            if (($card->getCurrentStamps() ?? 0) >= $required && ($card->getRewardToken() === null || $card->getStatus() !== 'reward_ready')) {
-                $card->setStatus('reward_ready');
-                if ($card->getRewardToken() === null) {
-                    $card->setRewardToken(bin2hex(random_bytes(16)));
-                }
-                $healed = true;
+        $toHeal = $cardRepository->findNeedingRewardHealing($business);
+        foreach ($toHeal as $card) {
+            $card->setStatus('reward_ready');
+            if ($card->getRewardToken() === null) {
+                $card->setRewardToken(bin2hex(random_bytes(16)));
             }
         }
-        if ($healed) {
+        if ($toHeal !== []) {
             $em->flush();
         }
 
-        $todayStart = new \DateTimeImmutable('today');
-        $todayEnd = $todayStart->modify('+1 day');
-        $todayTransactions = $transactionRepository->findByBusinessFiltered($business, $todayStart, $todayEnd);
-        $inactiveCards = $cardRepository->findInactiveForBusiness($business, 30);
+        $perPage = self::DASHBOARD_CARDS_PER_PAGE;
+        $cardCount = $cardRepository->countForBusiness($business);
+        $result = $cardRepository->findPageForBusiness($business, $search, $page, $perPage);
+        $totalPages = max(1, (int) ceil($result['total'] / $perPage));
+        if ($page > $totalPages) {
+            // Página fuera de rango (p. ej. la búsqueda dejó menos resultados): la última válida.
+            $page = $totalPages;
+            $result = $cardRepository->findPageForBusiness($business, $search, $page, $perPage);
+        }
+        $cards = $result['cards'];
 
         $now = new \DateTimeImmutable();
-        $stampedTodayMap = [];
-        $signatureParts = [
-            'p:' . count($programs),
-            'tm:' . count($todayTransactions),
-            'in:' . count($inactiveCards),
-        ];
+        $todayStart = $now->setTime(0, 0, 0);
+        $todayEnd = $todayStart->modify('+1 day');
+        $todayMovementsCount = $transactionRepository->countForBusinessBetween($business, $todayStart, $todayEnd);
+        $inactiveCount = $cardRepository->countInactiveForBusiness($business, 30);
 
+        $oneStampPerDayIds = [];
         foreach ($cards as $card) {
-            $isStampedToday = false;
             if ($card->getProgram()?->isOneStampPerDay()) {
-                $isStampedToday = $transactionRepository->hasEarnedStampToday($card, $now);
-                $stampedTodayMap[$card->getId()] = $isStampedToday;
+                $oneStampPerDayIds[] = (int) $card->getId();
             }
+        }
+        $stampedIds = array_flip($transactionRepository->findCardIdsWithEarnBetween($oneStampPerDayIds, $todayStart, $todayEnd));
+        $stampedTodayMap = [];
+        foreach ($oneStampPerDayIds as $cardId) {
+            $stampedTodayMap[$cardId] = isset($stampedIds[$cardId]);
+        }
+
+        $signatureParts = [
+            'p:' . $activeProgramCount,
+            'c:' . $cardCount,
+            'tm:' . $todayMovementsCount,
+            'in:' . $inactiveCount,
+            'q:' . $search,
+            'pg:' . $page . '/' . $totalPages . '/' . $result['total'],
+        ];
+        foreach ($cards as $card) {
             $signatureParts[] = sprintf(
                 '%d:%d:%d:%s:%d:%d:%s',
                 $card->getId() ?? 0,
                 $card->getCurrentStamps() ?? 0,
                 $card->getRedeemedCount() ?? 0,
                 (string) $card->getStatus(),
-                $isStampedToday ? 1 : 0,
+                ($stampedTodayMap[$card->getId()] ?? false) ? 1 : 0,
                 $card->hasActiveRedeemCode($now) ? ($card->getRedeemCodeExpiresAt()?->getTimestamp() ?? 0) : 0,
                 (string) ($card->getCustomer()?->getName() ?? ''),
             );
         }
 
         return [
-            'programs' => $programs,
+            'activeProgramCount' => $activeProgramCount,
+            'cardCount' => $cardCount,
             'cards' => $cards,
-            'todayMovementsCount' => count($todayTransactions),
-            'inactiveCount' => count($inactiveCards),
+            'pagination' => [
+                'page' => $page,
+                'totalPages' => $totalPages,
+                'matched' => $result['total'],
+                'perPage' => $perPage,
+                'search' => $search,
+            ],
+            'todayMovementsCount' => $todayMovementsCount,
+            'inactiveCount' => $inactiveCount,
             'stampedTodayMap' => $stampedTodayMap,
             'signature' => sha1(implode('|', $signatureParts)),
         ];
@@ -270,7 +333,7 @@ class BusinessDashboardController extends AbstractController
      *   (`png`, `jpg`, `webp`) y tamaño máximo, renombrado aleatorio
      *   (`biz-{id}-{hex}.{ext}`) y borrado del archivo anterior al reemplazar o quitar.
      * - Diseño: color principal/secundario (hex válidos), estilo de tarjeta, icono y forma de sellos.
-     * - WhatsApp: código de país (lada) y plantilla por defecto para reactivación.
+     * - WhatsApp: código de país y plantilla por defecto para reactivación.
      *
      * Autoguardado: no hay botón "Guardar" (ver `customization.html.twig`); el formulario
      * se envía solo vía `fetch()` (`dashboard.js`) cada vez que el negocio edita un campo,
@@ -460,6 +523,11 @@ class BusinessDashboardController extends AbstractController
      * Soporta tres modos de periodo (`day`, `month`, `all`) combinables con filtro por tipo
      * (`all`, `earn`, `redeem`) y por programa específico. Agrupa los resultados por fecha
      * para mostrar tanto un resumen diario como el listado detallado de transacciones.
+     *
+     * Rendimiento (2026-12-27): los totales por día y del periodo se calculan en SQL
+     * (`findDailySummaryForBusiness`) y solo se cargan como entidades los movimientos de los
+     * días de la página actual (7 días). Antes se hidrataban todos los movimientos del periodo
+     * (en "Todo" podían ser cientos de miles) para luego mostrar solo una página.
      */
     #[Route('/dashboard/movimientos', name: 'app_business_movements', methods: ['GET'])]
     public function movements(
@@ -508,68 +576,85 @@ class BusinessDashboardController extends AbstractController
             $end = $parsedMonth->modify('+1 month');
         }
 
-        $transactions = $transactionRepository->findByBusinessFiltered(
+        $typeFilter = $typeParam === 'all' ? null : $typeParam;
+        $programFilter = $programId > 0 ? $programId : null;
+        $searchFilter = $search !== '' ? $search : null;
+
+        // 1) Totales por día (una fila por día con actividad, más recientes primero).
+        $daySummaries = $transactionRepository->findDailySummaryForBusiness(
             $business,
             $start,
             $end,
-            $typeParam === 'all' ? null : $typeParam,
-            $programId > 0 ? $programId : null,
-            $search !== '' ? $search : null,
+            $typeFilter,
+            $programFilter,
+            $searchFilter,
         );
 
+        $summary = [
+            'totalMovements' => 0,
+            'earnCount' => 0,
+            'redeemCount' => 0,
+            'stampsAdded' => 0,
+            'activeDays' => count($daySummaries),
+        ];
+        foreach ($daySummaries as $day) {
+            $summary['totalMovements'] += $day['totalMovements'];
+            $summary['earnCount'] += $day['earnCount'];
+            $summary['redeemCount'] += $day['redeemCount'];
+            $summary['stampsAdded'] += $day['stampsAdded'];
+        }
+
+        // 2) Pagina por día (no por transacción individual) para que cada tarjeta de día
+        // en la vista siempre muestre su resumen y movimientos completos, sin cortes a mitad de día.
+        $totalDays = count($daySummaries);
+        $totalPages = max(1, (int) ceil($totalDays / $daysPerPage));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+        }
+        $pageDays = array_slice($daySummaries, ($page - 1) * $daysPerPage, $daysPerPage);
+
+        // 3) Detalle: solo los movimientos de los días de esta página.
         $dailyGroups = [];
-        $earnCount = 0;
-        $redeemCount = 0;
-        $stampsAdded = 0;
+        foreach ($pageDays as $day) {
+            $date = new \DateTimeImmutable($day['dateKey']);
+            $dailyGroups[$day['dateKey']] = $day + [
+                'dateLabel' => $date->format('d/m/Y'),
+                'items' => [],
+            ];
+        }
 
-        foreach ($transactions as $tx) {
-            $created = $tx->getCreatedAt() ?? $now;
-            $dateKey = $created->format('Y-m-d');
-
-            if (!isset($dailyGroups[$dateKey])) {
-                $dailyGroups[$dateKey] = [
-                    'dateKey' => $dateKey,
-                    'dateLabel' => $created->format('d/m/Y'),
-                    'totalMovements' => 0,
-                    'earnCount' => 0,
-                    'stampsAdded' => 0,
-                    'redeemCount' => 0,
-                    'items' => [],
-                ];
+        if ($pageDays !== []) {
+            $rangeStart = new \DateTimeImmutable($pageDays[count($pageDays) - 1]['dateKey']);
+            $rangeEnd = (new \DateTimeImmutable($pageDays[0]['dateKey']))->modify('+1 day');
+            if ($start !== null && $start > $rangeStart) {
+                $rangeStart = $start;
+            }
+            if ($end !== null && $end < $rangeEnd) {
+                $rangeEnd = $end;
             }
 
-            $dailyGroups[$dateKey]['totalMovements']++;
-            $dailyGroups[$dateKey]['items'][] = $tx;
-
-            if ($tx->getType() === 'redeem') {
-                $redeemCount++;
-                $dailyGroups[$dateKey]['redeemCount']++;
-            } else {
-                $earnCount++;
-                $delta = max(0, $tx->getStampsDelta() ?? 0);
-                $stampsAdded += $delta;
-                $dailyGroups[$dateKey]['earnCount']++;
-                $dailyGroups[$dateKey]['stampsAdded'] += $delta;
+            $pageTransactions = $transactionRepository->findByBusinessFiltered(
+                $business,
+                $rangeStart,
+                $rangeEnd,
+                $typeFilter,
+                $programFilter,
+                $searchFilter,
+            );
+            foreach ($pageTransactions as $tx) {
+                $dateKey = ($tx->getCreatedAt() ?? $now)->format('Y-m-d');
+                if (isset($dailyGroups[$dateKey])) {
+                    $dailyGroups[$dateKey]['items'][] = $tx;
+                }
             }
         }
 
         $programs = $programRepository->findBy(['business' => $business], ['title' => 'ASC']);
 
-        // Pagina por día (no por transacción individual) para que cada tarjeta de día
-        // en la vista siempre muestre su resumen y movimientos completos, sin cortes a mitad de día.
-        $allDailyGroups = array_values($dailyGroups);
-        $totalDays = count($allDailyGroups);
-        $totalPages = max(1, (int) ceil($totalDays / $daysPerPage));
-        if ($page > $totalPages) {
-            $page = $totalPages;
-        }
-        $pagedDailyGroups = array_slice($allDailyGroups, ($page - 1) * $daysPerPage, $daysPerPage);
-
         return $this->render('business/movements.html.twig', [
             'business' => $business,
             'programs' => $programs,
-            'transactions' => $transactions,
-            'dailyGroups' => $pagedDailyGroups,
+            'dailyGroups' => array_values($dailyGroups),
             'filters' => [
                 'mode' => $mode,
                 'day' => $dayParam,
@@ -582,13 +667,7 @@ class BusinessDashboardController extends AbstractController
                 'page' => $page,
                 'totalPages' => $totalPages,
             ],
-            'summary' => [
-                'totalMovements' => count($transactions),
-                'earnCount' => $earnCount,
-                'redeemCount' => $redeemCount,
-                'stampsAdded' => $stampsAdded,
-                'activeDays' => $totalDays,
-            ],
+            'summary' => $summary,
         ]);
     }
 
@@ -596,7 +675,9 @@ class BusinessDashboardController extends AbstractController
      * Módulo de reactivación de clientes inactivos (`/dashboard/inactivos`).
      *
      * - GET: lista las tarjetas con al menos `$days` días (1..365, por defecto 30) sin actividad,
-     *   con enlace directo `wa.me` y vista previa del mensaje personalizado.
+     *   con enlace directo `wa.me` y vista previa del mensaje personalizado. Paginado en el
+     *   servidor (`INACTIVE_PER_PAGE`, más inactivos primero): el filtro y el orden se resuelven
+     *   en SQL y solo se hidratan las tarjetas de la página visible.
      * - POST: guarda cambios rápidos en el código de país y la plantilla de WhatsApp del negocio.
      */
     #[Route('/dashboard/inactivos', name: 'app_business_inactive', methods: ['GET', 'POST'])]
@@ -613,6 +694,7 @@ class BusinessDashboardController extends AbstractController
         $days = $request->query->getInt('days', 30);
         $days = max(1, min(365, $days));
         $programId = max(0, $request->query->getInt('program', 0));
+        $page = max(1, $request->query->getInt('page', 1));
 
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('whatsapp_template', (string) $request->request->get('_token'))) {
@@ -639,11 +721,12 @@ class BusinessDashboardController extends AbstractController
             ]);
         }
 
-        $inactiveRows = $cardRepository->findInactiveForBusiness(
-            $business,
-            $days,
-            $programId > 0 ? $programId : null,
-        );
+        $programFilter = $programId > 0 ? $programId : null;
+        $perPage = self::INACTIVE_PER_PAGE;
+        $total = $cardRepository->countInactiveForBusiness($business, $days, $programFilter);
+        $totalPages = max(1, (int) ceil($total / $perPage));
+        $page = min($page, $totalPages);
+        $inactiveRows = $cardRepository->findInactivePageForBusiness($business, $days, $programFilter, $page, $perPage);
 
         $entries = [];
         foreach ($inactiveRows as $row) {
@@ -667,6 +750,12 @@ class BusinessDashboardController extends AbstractController
             'programs' => $programs,
             'days' => $days,
             'programId' => $programId,
+            'pagination' => [
+                'page' => $page,
+                'totalPages' => $totalPages,
+                'total' => $total,
+                'perPage' => $perPage,
+            ],
             'effectiveTemplate' => $brandThemeService->resolveEffectiveWhatsappTemplate($business),
         ]);
     }
@@ -706,6 +795,9 @@ class BusinessDashboardController extends AbstractController
      * directo, un correo electrónico o un teléfono. Valida que la tarjeta y el cliente pertenezcan
      * estrictamente al negocio autenticado y calcula el estado resultante (`not_found`,
      * `reward_ready`, `already_claimed`, `daily_limit` o `can_stamp`).
+     *
+     * Por correo o teléfono, si el cliente tiene varias tarjetas en el negocio (una por
+     * programa) el estado es `choose_card` y la vista lista `cardChoices` para elegir.
      */
     #[Route('/dashboard/escanear', name: 'app_business_scan', methods: ['GET'])]
     public function scan(
@@ -720,6 +812,8 @@ class BusinessDashboardController extends AbstractController
         $rawCode = trim((string) $request->query->get('code', ''));
         $scannedRewardToken = trim((string) $request->query->get('r', ''));
         $card = null;
+        /** @var list<LoyaltyCard> $cardChoices varias tarjetas del mismo cliente (búsqueda por correo/teléfono) */
+        $cardChoices = [];
         $scanStatus = null;
         $stampedToday = false;
 
@@ -738,10 +832,28 @@ class BusinessDashboardController extends AbstractController
             }
 
             if (!$card) {
-                $card = $cardRepository->findOneByBusinessAndCustomerIdentifier($business, $rawCode);
+                // Correo o teléfono: el cliente puede tener una tarjeta por programa. Con una sola
+                // se abre directo; con varias se muestra la lista para elegir cuál sellar/canjear
+                // (cada opción vuelve a este escáner con el token exacto de esa tarjeta).
+                $matches = $cardRepository->findByBusinessAndCustomerIdentifier($business, $rawCode);
+                if (count($matches) === 1) {
+                    $card = $matches[0];
+                } elseif (count($matches) > 1) {
+                    $cardChoices = $matches;
+                }
             }
 
-            if (!$card) {
+            if ($cardChoices !== []) {
+                $scanStatus = [
+                    'type' => 'choose_card',
+                    'title' => 'Este cliente tiene varias tarjetas',
+                    'message' => sprintf(
+                        'Encontramos %d tarjetas de %s en tu negocio. Elige la que quieres sellar o canjear.',
+                        count($cardChoices),
+                        (string) $cardChoices[0]->getCustomer()?->getName(),
+                    ),
+                ];
+            } elseif (!$card) {
                 $scanStatus = [
                     'type' => 'not_found',
                     'title' => 'Tarjeta no encontrada',
@@ -809,6 +921,7 @@ class BusinessDashboardController extends AbstractController
             'business' => $business,
             'rawCode' => $rawCode,
             'card' => $card,
+            'cardChoices' => $cardChoices,
             'scannedRewardToken' => $scannedRewardToken,
             'scanStatus' => $scanStatus,
             'stampedToday' => $stampedToday,
@@ -937,6 +1050,10 @@ class BusinessDashboardController extends AbstractController
      * Genera un código aleatorio de 6 dígitos con validez de 5 minutos para autorizar el
      * canje de una tarjeta completa, y construye el enlace `wa.me` con el mensaje
      * predeterminado dirigido al WhatsApp registrado del cliente.
+     *
+     * Límite anti-abuso: máximo 5 códigos por tarjeta cada 15 minutos (limitador
+     * `redeem_code_generation`, clave `card_{id}`); al excederlo responde `429` en JSON o un
+     * flash de error. Cada código nuevo reinicia el contador de intentos fallidos.
      */
     #[Route('/dashboard/card/{id}/redeem-code', name: 'app_business_card_redeem_code', methods: ['POST'])]
     public function generateRedeemCode(
@@ -944,6 +1061,7 @@ class BusinessDashboardController extends AbstractController
         Request $request,
         EntityManagerInterface $em,
         BrandThemeService $brandThemeService,
+        RateLimiterFactory $redeemCodeGenerationLimiter,
     ): Response {
         $isJson = $request->isXmlHttpRequest()
             || str_contains((string) $request->headers->get('Accept', ''), 'application/json');
@@ -971,6 +1089,16 @@ class BusinessDashboardController extends AbstractController
 
         $cardId = $card->getId();
         $ttlSeconds = self::REDEEM_CODE_TTL_SECONDS;
+
+        if (!$redeemCodeGenerationLimiter->create('card_' . $cardId)->consume(1)->isAccepted()) {
+            $message = 'Generaste demasiados códigos para esta tarjeta. Espera unos minutos antes de generar otro.';
+            if ($isJson) {
+                return $this->json(['ok' => false, 'error' => $message], Response::HTTP_TOO_MANY_REQUESTS);
+            }
+            $this->addFlash('error', $message);
+
+            return $redirectUrl ? $this->redirect($redirectUrl) : $this->redirectToRoute('app_business_dashboard');
+        }
 
         $result = $em->wrapInTransaction(static function (EntityManagerInterface $txEm) use ($cardId, $ttlSeconds, $business, $brandThemeService): array {
             /** @var LoyaltyCard|null $lockedCard */
@@ -1002,6 +1130,7 @@ class BusinessDashboardController extends AbstractController
 
             $lockedCard->setRedeemCode($code);
             $lockedCard->setRedeemCodeExpiresAt($expiresAt);
+            $lockedCard->resetRedeemCodeAttempts();
 
             $whatsapp = $brandThemeService->buildRedeemCodeWhatsappPayload($business, $lockedCard, $code);
 
@@ -1055,6 +1184,8 @@ class BusinessDashboardController extends AbstractController
      * - Comparación en tiempo constante (`hash_equals`) del `reward_token` enviado contra el activo.
      * - Validación obligatoria del código aleatorio de 6 dígitos enviado por WhatsApp al cliente,
      *   verificando que coincida y que no haya superado su ventana de 5 minutos.
+     * - Máximo `REDEEM_CODE_MAX_ATTEMPTS` (5) códigos incorrectos: al llegar al límite el código
+     *   se invalida y el negocio debe generar y enviar uno nuevo (impide adivinarlo por fuerza bruta).
      * - Al canjear: reinicia `currentStamps = 0`, suma 1 a `redeemedCount`, limpia `rewardToken`
      *   y `redeemCode`/`redeemCodeExpiresAt`, vuelve `status = 'active'`, actualiza fechas y
      *   registra `StampTransaction` (`type = 'redeem'`).
@@ -1127,9 +1258,24 @@ class BusinessDashboardController extends AbstractController
             }
 
             if ($submittedRedeemCode === '' || !hash_equals($expectedRedeemCode, $submittedRedeemCode)) {
+                // Cada fallo cuenta; al llegar al máximo el código se invalida (la transacción
+                // se confirma igual, así que el contador y la invalidación persisten).
+                $attempts = $lockedCard->registerFailedRedeemAttempt();
+                if ($attempts >= self::REDEEM_CODE_MAX_ATTEMPTS) {
+                    $lockedCard->clearRedeemCode();
+
+                    return [
+                        'ok' => false,
+                        'message' => sprintf('Código incorrecto %d veces: el código quedó invalidado. Genera uno nuevo y envíalo por WhatsApp.', self::REDEEM_CODE_MAX_ATTEMPTS),
+                    ];
+                }
+
                 return [
                     'ok' => false,
-                    'message' => 'Código de verificación incorrecto. Confirma el código que recibió el cliente en su WhatsApp.',
+                    'message' => sprintf(
+                        'Código de verificación incorrecto. Confirma el código que recibió el cliente en su WhatsApp (te quedan %d intento(s)).',
+                        self::REDEEM_CODE_MAX_ATTEMPTS - $attempts,
+                    ),
                 ];
             }
 

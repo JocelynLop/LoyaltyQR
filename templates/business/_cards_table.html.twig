@@ -2,9 +2,22 @@
     Parcial de la tabla de tarjetas de clientes del negocio.
     Se incluye tanto en la carga inicial (`dashboard.html.twig`) como en la respuesta JSON
     del endpoint `/dashboard/live-data` para refrescar la tabla en vivo sin recargar la página.
-    Variables requeridas: `cards` (listado de LoyaltyCard) y `stampedTodayMap` (mapa id => bool).
+    Variables requeridas: `cards` (la página visible de LoyaltyCard) y `stampedTodayMap` (mapa id => bool).
+    Opcional: `search` (texto buscado), para distinguir "sin resultados" de "sin clientes", y
+    `page` (página visible). Con ambos se arma `backUrl`: a dónde regresan "+1 Sello" y el canje
+    (`redirect_to`), para no perder la búsqueda ni la página tras la acción. Los parámetros
+    `null` se omiten de la URL, así que sin búsqueda y en la página 1 queda `/dashboard` limpio.
 #}
-{% if cards is empty %}
+{% set backUrl = path('app_business_dashboard', {
+    q: search|default('') != '' ? search : null,
+    page: page|default(1) > 1 ? page : null
+}) %}
+{% if cards is empty and search|default('') != '' %}
+    <div class="dash-empty">
+        <p class="dash-empty-title lq-font-display">No se encontraron clientes con ese criterio</p>
+        <p class="dash-empty-desc">Prueba con otro nombre, correo, teléfono o programa.</p>
+    </div>
+{% elseif cards is empty %}
     <div class="dash-empty">
         <p class="dash-empty-title lq-font-display">Todavía no hay clientes con tarjeta activa</p>
         <p class="dash-empty-desc">Cuando los clientes se registren escaneando tu código QR aparecerán aquí automáticamente.</p>
@@ -47,6 +60,7 @@
                                     {% else %}
                                         <form method="post" action="{{ path('app_business_card_stamp', {id: card.id}) }}" class="dash-inline-form">
                                             <input type="hidden" name="_token" value="{{ csrf_token('card_action_' ~ card.id) }}">
+                                            <input type="hidden" name="redirect_to" value="{{ backUrl }}">
                                             <button type="submit" class="dash-mini-btn dash-mini-btn--primary">+1 Sello</button>
                                         </form>
                                     {% endif %}
@@ -63,7 +77,7 @@
                                         data-csrf-token="{{ csrf_token('card_action_' ~ card.id) }}"
                                         data-generate-url="{{ path('app_business_card_redeem_code', {id: card.id}) }}"
                                         data-redeem-url="{{ path('app_business_card_redeem', {id: card.id}) }}"
-                                        data-redirect-to="{{ path('app_business_dashboard') }}"
+                                        data-redirect-to="{{ backUrl }}"
                                         data-active-expires-ts="{{ card.hasActiveRedeemCode ? card.redeemCodeExpiresAt.timestamp : 0 }}"
                                     >
                                         Canjear

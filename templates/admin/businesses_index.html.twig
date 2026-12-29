@@ -10,7 +10,7 @@
 {% block title %}Negocios — Panel admin{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261228b">
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261209">
 {% endblock %}
 
@@ -46,7 +46,7 @@
                         id="adminSearch"
                         name="q"
                         value="{{ search }}"
-                        placeholder="Nombre o usuario del negocio..."
+                        placeholder="Nombre, usuario, correo o número de cuenta (LQ-00001)..."
                         class="dash-input"
                     >
                 </div>
@@ -60,7 +60,7 @@
                     {{ search ? 'Sin resultados para "' ~ search ~ '"' : 'Aún no hay negocios dados de alta' }}
                 </p>
                 <p class="dash-empty-desc">
-                    {{ search ? 'Prueba con otro nombre o correo.' : 'Da de alta el primer negocio para empezar.' }}
+                    {{ search ? 'Prueba con otro nombre, usuario, correo o número de cuenta.' : 'Da de alta el primer negocio para empezar.' }}
                 </p>
             </div>
         {% else %}
@@ -83,7 +83,10 @@
                             {% for row in rows %}
                                 {% set business = row.business %}
                                 <tr>
-                                    <td class="dash-td-strong">{{ business.businessName }}</td>
+                                    <td>
+                                        <div class="dash-td-strong">{{ business.businessName }}</div>
+                                        {% if business.customerNumber %}<div class="dash-td-sub">{{ business.customerNumber }}</div>{% endif %}
+                                    </td>
                                     <td>{{ business.username }}</td>
                                     <td>{{ business.plan ? business.plan.name : 'Sin plan' }}</td>
                                     <td>{{ row.activePrograms }}{{ business.programLimit is not null ? ' / ' ~ business.programLimit : '' }}</td>

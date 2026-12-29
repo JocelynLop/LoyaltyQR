@@ -4,7 +4,6 @@ namespace App\Controller\Business;
 
 use App\Entity\Business;
 use App\Entity\Customer;
-use App\Entity\LoyaltyCard;
 use App\Repository\LoyaltyCardRepository;
 use App\Repository\StampTransactionRepository;
 use App\Service\CustomerLoyaltyTierService;
@@ -31,18 +30,25 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('ROLE_BUSINESS')]
 class CustomerController extends AbstractController
 {
+    /** Clientes por página en la pestaña `list`. */
+    public const PER_PAGE = 50;
+
     /**
-     * Pestaña `list`: agrupa todas las tarjetas del negocio por cliente (un cliente puede
-     * tener varias tarjetas, de distintos programas). El buscador (`q`) filtra en PHP
-     * sobre los datos ya agrupados, no en la consulta — es intencional: ya se cargó todo
-     * en una sola query (`findAllForBusinessWithCustomerAndProgram`), así que filtrar
-     * antes de agrupar no ahorraría ninguna consulta extra y complicaría el agrupado.
+     * Pestaña `list`: una fila por cliente del negocio (un cliente puede tener varias
+     * tarjetas, de distintos programas), paginada de `PER_PAGE` en `PER_PAGE`.
+     *
+     * Rendimiento (2026-12-27): ya no se hidratan todas las tarjetas como entidades.
+     * `findCustomerSummariesForBusiness()` devuelve en UNA consulta las filas ya agrupadas por
+     * cliente con las fechas que necesita el nivel (alta de su primera tarjeta y primer
+     * movimiento), y `classifyFromDates()` aplica la misma regla que `classify()`. El buscador
+     * (`q`) sigue filtrando en PHP porque también busca por la etiqueta del nivel
+     * ("Nuevo", "Frecuente", "Leal"), que no existe en la base de datos. Los títulos de
+     * programa solo se consultan para los clientes de la página visible.
      */
     #[Route('/dashboard/clientes', name: 'app_business_clients', methods: ['GET'])]
     public function list(
         Request $request,
         LoyaltyCardRepository $cardRepository,
-        StampTransactionRepository $transactionRepository,
         CustomerLoyaltyTierService $tierService,
     ): Response {
         /** @var Business $business */
@@ -69,43 +75,23 @@ class CustomerController extends AbstractController
             $tierFilter = 'all';
         }
 
-        $cards = $cardRepository->findAllForBusinessWithCustomerAndProgram($business);
-        $txBoundsByCustomer = $transactionRepository->findActivityBoundsByCustomerForBusiness($business);
-
-        /** @var array<int, array{customer: Customer, cards: list<LoyaltyCard>, cardCount: int, programTitles: list<string>}> $byCustomer */
-        $byCustomer = [];
-        foreach ($cards as $card) {
-            $customer = $card->getCustomer();
-            if ($customer === null) {
-                continue;
-            }
-            $id = $customer->getId();
-            if (!isset($byCustomer[$id])) {
-                $byCustomer[$id] = [
-                    'customer' => $customer,
-                    'cards' => [],
-                    'cardCount' => 0,
-                    'programTitles' => [],
-                ];
-            }
-            $byCustomer[$id]['cards'][] = $card;
-            $byCustomer[$id]['cardCount']++;
-            $byCustomer[$id]['programTitles'][] = (string) $card->getProgram()?->getTitle();
-        }
+        $page = max(1, $request->query->getInt('page', 1));
+        $now = new \DateTimeImmutable();
 
         $rows = [];
-        foreach ($byCustomer as $id => $entry) {
-            $bounds = $txBoundsByCustomer[$id] ?? null;
-            $tier = $tierService->classify(
-                $entry['cards'],
-                $bounds['firstTxAt'] ?? null,
-                $bounds['lastTxAt'] ?? null,
-            );
+        foreach ($cardRepository->findCustomerSummariesForBusiness($business) as $summary) {
             $rows[] = [
-                'customer' => $entry['customer'],
-                'cardCount' => $entry['cardCount'],
-                'programTitles' => $entry['programTitles'],
-                'tier' => $tier,
+                // Arreglo con las mismas claves que leía la plantilla de la entidad Customer.
+                'customer' => [
+                    'id' => $summary['customerId'],
+                    'name' => $summary['name'],
+                    'phone' => $summary['phone'],
+                    'email' => $summary['email'],
+                    'registeredAt' => $summary['registeredAt'],
+                ],
+                'cardCount' => $summary['cardCount'],
+                'programTitles' => [],
+                'tier' => $tierService->classifyFromDates($summary['firstCardAt'], $summary['firstTxAt'], $now),
             ];
         }
 
@@ -114,7 +100,7 @@ class CustomerController extends AbstractController
             $rows = array_values(array_filter($rows, static function (array $row) use ($needle): bool {
                 $customer = $row['customer'];
                 $haystack = mb_strtolower(
-                    $customer->getName() . ' ' . $customer->getPhone() . ' ' . $customer->getEmail() . ' ' . $row['tier']['label'],
+                    $customer['name'] . ' ' . $customer['phone'] . ' ' . $customer['email'] . ' ' . $row['tier']['label'],
                 );
 
                 return str_contains($haystack, $needle);
@@ -138,6 +124,19 @@ class CustomerController extends AbstractController
             ));
         }
 
+        $totalCount = count($rows);
+        $totalPages = max(1, (int) ceil($totalCount / self::PER_PAGE));
+        $page = min($page, $totalPages);
+        $rows = array_slice($rows, ($page - 1) * self::PER_PAGE, self::PER_PAGE);
+
+        $titles = $cardRepository->findProgramTitlesByCustomer(
+            $business,
+            array_map(static fn (array $row): int => $row['customer']['id'], $rows),
+        );
+        foreach ($rows as $i => $row) {
+            $rows[$i]['programTitles'] = $titles[$row['customer']['id']] ?? [];
+        }
+
         return $this->render('business/customers.html.twig', [
             'business' => $business,
             'tab' => $tab,
@@ -145,7 +144,13 @@ class CustomerController extends AbstractController
             'search' => $search,
             'tierFilter' => $tierFilter,
             'tierCounts' => $tierCounts,
-            'totalCount' => count($rows),
+            'totalCount' => $totalCount,
+            'pagination' => [
+                'page' => $page,
+                'totalPages' => $totalPages,
+                'total' => $totalCount,
+                'perPage' => self::PER_PAGE,
+            ],
         ]);
     }
 
@@ -192,10 +197,8 @@ class CustomerController extends AbstractController
         /** @var Business $business */
         $business = $this->getUser();
 
-        $cards = array_values(array_filter(
-            $cardRepository->findBy(['customer' => $customer], ['id' => 'DESC']),
-            static fn ($card) => $card->getBusiness()?->getId() === $business->getId(),
-        ));
+        // Filtra por negocio en SQL (`idx_card_business_customer`): nunca tarjetas de otro negocio.
+        $cards = $cardRepository->findBy(['business' => $business, 'customer' => $customer], ['id' => 'DESC']);
 
         if ($cards === []) {
             throw $this->createNotFoundException('Ese cliente no tiene tarjetas en este negocio.');
@@ -220,7 +223,6 @@ class CustomerController extends AbstractController
         $tier = $tierService->classify(
             $cards,
             $bounds['firstTxAt'] ?? null,
-            $bounds['lastTxAt'] ?? null,
         );
 
         return $this->render('business/customer_detail.html.twig', [

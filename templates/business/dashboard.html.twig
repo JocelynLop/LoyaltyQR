@@ -13,7 +13,7 @@
 {% block title %}Panel — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261216">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261228b">
 {% endblock %}
 
 {% block body %}
@@ -38,7 +38,7 @@
 
             <article class="dash-stat-card">
                 <span class="dash-stat-label">Tarjetas emitidas</span>
-                <strong class="dash-stat-value lq-font-display" data-live-stat="cards">{{ cards|length }}</strong>
+                <strong class="dash-stat-value lq-font-display" data-live-stat="cards">{{ cardCount }}</strong>
             </article>
 
             <a href="{{ path('app_business_movements') }}" class="dash-stat-card dash-stat-card--link">
@@ -59,12 +59,16 @@
             id="dashCardsLiveSection"
             data-live-url="{{ path('app_business_dashboard_live') }}"
             data-live-signature="{{ dashboardSignature }}"
+            data-page="{{ cardsPagination.page }}"
+            data-total-pages="{{ cardsPagination.totalPages }}"
+            data-matched="{{ cardsPagination.matched }}"
+            data-per-page="{{ cardsPagination.perPage }}"
         >
             <div class="dash-section-head dash-section-head--row">
                 <div>
                     <div class="dash-section-title-row">
                         <h2 class="dash-section-title lq-font-display">
-                            Tarjetas de Clientes (<span id="dashCardsCount">{{ cards|length }}</span>)
+                            Tarjetas de Clientes (<span id="dashCardsCount">{{ cardCount }}</span>)
                         </h2>
                         <span class="dash-live-badge" title="Se actualiza automáticamente cuando se registra un cliente o cambia una tarjeta">
                             <span class="dash-live-dot" aria-hidden="true"></span>
@@ -85,6 +89,7 @@
                     class="dash-input"
                     placeholder="Buscar por nombre, correo, teléfono o programa..."
                     autocomplete="off"
+                    value="{{ cardsPagination.search }}"
                 >
                 <span id="dashCardsSearchCount" class="dash-cards-search-count"></span>
             </div>
@@ -92,7 +97,9 @@
             <div id="dashCardsLiveContainer">
                 {% include 'business/_cards_table.html.twig' with {
                     cards: cards,
-                    stampedTodayMap: stampedTodayMap
+                    stampedTodayMap: stampedTodayMap,
+                    search: cardsPagination.search,
+                    page: cardsPagination.page
                 } %}
             </div>
 
@@ -105,6 +112,6 @@
 {% endblock %}
 
 {% block page_javascripts %}
-    <script src="{{ asset('js/dashboard.js') }}"></script>
+    <script src="{{ asset('js/dashboard.js') }}?v=20261228c"></script>
     <script src="{{ asset('js/redeem-verification.js') }}"></script>
 {% endblock %}

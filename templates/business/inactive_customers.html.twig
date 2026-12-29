@@ -12,7 +12,7 @@
 {% block title %}Clientes Inactivos — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261228b">
 {% endblock %}
 
 {% block body %}
@@ -82,7 +82,7 @@
                 <input type="hidden" name="_token" value="{{ csrf_token('whatsapp_template') }}">
                 <div class="dash-form-grid">
                     <div class="dash-field">
-                        <label for="inactCountryCode" class="dash-label">Código de país (lada)</label>
+                        <label for="inactCountryCode" class="dash-label">Código de país para WhatsApp (México: 52)</label>
                         <input type="text" id="inactCountryCode" name="whatsappCountryCode" value="{{ business.whatsappCountryCode }}" placeholder="52" maxlength="6" class="dash-input">
                     </div>
                     <div class="dash-field dash-field--full">
@@ -105,7 +105,7 @@
         <section class="dash-section">
             <div class="dash-section-head">
                 <h2 class="dash-section-title lq-font-display">
-                    Clientes encontrados ({{ entries|length }})
+                    Clientes encontrados ({{ pagination.total }})
                 </h2>
                 <p class="dash-section-sub">Mostrando tarjetas con {{ days }} o más días sin movimientos.</p>
             </div>
@@ -176,6 +176,12 @@
                         </tbody>
                     </table>
                 </div>
+                {% include 'business/_pagination.html.twig' with {
+                    route: 'app_business_inactive',
+                    params: {days: days, program: programId},
+                    pagination: pagination,
+                    itemLabel: 'tarjetas',
+                } only %}
             {% endif %}
         </section>
     </main>

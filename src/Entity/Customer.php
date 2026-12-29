@@ -55,7 +55,26 @@ class Customer implements UserInterface
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $email = null;
 
-    /** Sexo (campo libre, opcional; lo pide o no cada negocio al registrar). */
+    /**
+     * Códigos de sexo que guarda el formulario de registro (`program_portal.html.twig`) y su
+     * etiqueta para mostrar. La BD guarda el código (`F`/`M`/`O`), nunca la etiqueta.
+     */
+    public const SEX_LABELS = ['F' => 'Femenino', 'M' => 'Masculino', 'O' => 'Otro'];
+
+    /**
+     * Valores que versiones anteriores pudieron guardar o que esperaban las Analíticas
+     * (`female`/`male`, `Mujer`/`Hombre`), equivalentes a los códigos de `SEX_LABELS`.
+     */
+    private const SEX_ALIASES = [
+        'f' => 'F', 'female' => 'F', 'mujer' => 'F', 'femenino' => 'F',
+        'm' => 'M', 'male' => 'M', 'hombre' => 'M', 'masculino' => 'M',
+        'o' => 'O', 'other' => 'O', 'otro' => 'O',
+    ];
+
+    /**
+     * Sexo (opcional; lo pide o no cada negocio al registrar). Se guarda como código
+     * `F`/`M`/`O` (ver `SEX_LABELS` y `normalizeSex()`).
+     */
     #[ORM\Column(length: 20, nullable: true)]
     private ?string $sex = null;
 
@@ -77,7 +96,7 @@ class Customer implements UserInterface
      *
      * @var Collection<int, LoyaltyCard>
      */
-    #[ORM\OneToMany(targetEntity: LoyaltyCard::class, mappedBy: 'customer')]
+    #[ORM\OneToMany(targetEntity: LoyaltyCard::class, mappedBy: 'customer', fetch: 'EXTRA_LAZY')]
     private Collection $loyaltyCards;
 
     public function __construct()
@@ -137,6 +156,34 @@ class Customer implements UserInterface
         $this->sex = $sex;
 
         return $this;
+    }
+
+    /**
+     * Etiqueta legible del sexo guardado ("Femenino", "Masculino", "Otro"), o null si no se
+     * capturó. Un valor antiguo que no se reconozca se muestra tal cual.
+     */
+    public function getSexLabel(): ?string
+    {
+        $code = self::normalizeSex($this->sex);
+        if ($code !== null) {
+            return self::SEX_LABELS[$code];
+        }
+
+        return ($this->sex === null || trim($this->sex) === '') ? null : $this->sex;
+    }
+
+    /**
+     * Convierte cualquier valor de sexo (código del formulario o alias antiguo) a su código
+     * `F`/`M`/`O`. Devuelve null si está vacío o no se reconoce: el registro lo usa para no
+     * guardar texto arbitrario y las Analíticas para agrupar.
+     */
+    public static function normalizeSex(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return self::SEX_ALIASES[mb_strtolower(trim($value))] ?? null;
     }
 
     public function getBirthMonth(): ?int

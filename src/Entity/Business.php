@@ -38,6 +38,9 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[UniqueEntity(fields: ['username'], message: 'Ya existe un negocio con ese usuario.')]
 class Business implements UserInterface, PasswordAuthenticatedUserInterface
 {
+    /** Color de marca por defecto ("Azul Real", primer preset de Personalización). */
+    public const DEFAULT_PRIMARY_COLOR = '#1e3a8a';
+
     /** Identificador único autoincremental del negocio. */
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -103,7 +106,7 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     /**
      * Color principal de marca en formato hexadecimal (`#rrggbb`). Nullable porque el
      * admin no lo fija al crear un negocio (es configuración del negocio mismo, ver
-     * Personalización); sin valor, `base.html.twig` cae a un color por defecto.
+     * Personalización); sin valor rige `DEFAULT_PRIMARY_COLOR` vía `getBrandColor()`.
      */
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $primaryColor = null;
@@ -128,7 +131,7 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(length: 120, nullable: true)]
     private ?string $cardSubtitle = null;
 
-    /** Código de país (lada) por defecto para construir enlaces `wa.me` de WhatsApp (ej. `52`). */
+    /** Código de país por defecto para construir enlaces `wa.me` de WhatsApp (ej. `52`). */
     #[ORM\Column(length: 6, options: ['default' => '52'])]
     private string $whatsappCountryCode = '52';
 
@@ -198,7 +201,11 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $adminNotes = null;
 
-    /** Ruta pública relativa del comprobante de pago subido por el propio negocio. */
+    /**
+     * Nombre de archivo del comprobante de pago subido por el negocio, dentro de
+     * `%app.payment_proofs_dir%` (fuera de `public/`; el admin lo abre por
+     * `/admin/suscripciones/{id}/comprobante`). Ya no es una URL pública.
+     */
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $paymentProofPath = null;
 
@@ -234,7 +241,8 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
      *
      * @var Collection<int, RewardProgram>
      */
-    #[ORM\OneToMany(targetEntity: RewardProgram::class, mappedBy: 'business')]
+    // EXTRA_LAZY: `->count()` hace un COUNT en SQL en vez de cargar toda la colección.
+    #[ORM\OneToMany(targetEntity: RewardProgram::class, mappedBy: 'business', fetch: 'EXTRA_LAZY')]
     private Collection $rewardPrograms;
 
     /**
@@ -242,7 +250,7 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
      *
      * @var Collection<int, LoyaltyCard>
      */
-    #[ORM\OneToMany(targetEntity: LoyaltyCard::class, mappedBy: 'business')]
+    #[ORM\OneToMany(targetEntity: LoyaltyCard::class, mappedBy: 'business', fetch: 'EXTRA_LAZY')]
     private Collection $loyaltyCards;
 
     public function __construct()
@@ -437,6 +445,28 @@ class Business implements UserInterface, PasswordAuthenticatedUserInterface
     public function getSecondaryColor(): ?string
     {
         return $this->secondaryColor;
+    }
+
+    /**
+     * Color principal EFECTIVO: el que eligió el negocio o, si no eligió (o es inválido),
+     * `DEFAULT_PRIMARY_COLOR`. Es la ÚNICA fuente del color por defecto: la vista previa de
+     * Personalización, el portal del cliente, la PWA y su icono lo usan, así nunca difieren.
+     */
+    public function getBrandColor(): string
+    {
+        return self::isValidHexColor($this->primaryColor) ? $this->primaryColor : self::DEFAULT_PRIMARY_COLOR;
+    }
+
+    /** Color secundario EFECTIVO: el elegido o, si no hay, el mismo principal (degradado plano). */
+    public function getBrandSecondaryColor(): string
+    {
+        return self::isValidHexColor($this->secondaryColor) ? $this->secondaryColor : $this->getBrandColor();
+    }
+
+    /** Acepta solo `#rrggbb` (lo que guarda Personalización); cualquier otra cosa cae al color por defecto. */
+    private static function isValidHexColor(?string $hex): bool
+    {
+        return $hex !== null && preg_match('/^#[0-9a-fA-F]{6}$/', $hex) === 1;
     }
 
     public function setSecondaryColor(?string $secondaryColor): static

@@ -1,8 +1,25 @@
 framework:
     rate_limiter:
-        # Limita por IP los intentos de acceso directo de clientes (/acceso,
-        # CustomerAuthController), que no pasan por login_throttling de security.yaml.
+        # Acceso de clientes sin contraseña (/acceso y verificación de nombre en /p/{token}),
+        # que no pasa por login_throttling de security.yaml. Lo aplica App\Service\CustomerLoginThrottle
+        # y SOLO cuenta intentos fallidos (un acceso correcto no gasta intentos, para que los
+        # clientes que comparten el WiFi del negocio no se bloqueen entre sí).
+        # customer_login: fallos por IP + teléfono/correo (adivinar el nombre de una cuenta).
         customer_login:
+            policy: 'sliding_window'
+            limit: 5
+            interval: '15 minutes'
+
+        # customer_login_ip: fallos por IP sumando todas las cuentas (recorrer teléfonos).
+        customer_login_ip:
+            policy: 'sliding_window'
+            limit: 20
+            interval: '15 minutes'
+
+        # Generación de códigos de canje por tarjeta (BusinessDashboardController::generateRedeemCode).
+        # Junto con el máximo de intentos por código impide adivinar el código de 6 dígitos
+        # regenerándolo una y otra vez.
+        redeem_code_generation:
             policy: 'sliding_window'
             limit: 5
             interval: '15 minutes'

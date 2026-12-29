@@ -46,6 +46,8 @@
             {% endfor %}
         {% endfor %}
 
+        {# formData: valores enviados; se rellenan de nuevo si el servidor rechaza el alta (campos vacíos o límite del plan). #}
+        {% set fd = formData|default({title: '', rewardDescription: '', requiredStamps: 10, stampRule: 'unlimited'}) %}
         <form method="post" class="prog-form" id="progForm">
             <input type="hidden" name="_token" value="{{ csrf_token('program_new') }}">
 
@@ -55,6 +57,7 @@
                     type="text"
                     id="progTitle"
                     name="title"
+                    value="{{ fd.title }}"
                     placeholder="Ej. Café Frecuente"
                     required
                     class="prog-input"
@@ -67,6 +70,7 @@
                     type="text"
                     id="progReward"
                     name="rewardDescription"
+                    value="{{ fd.rewardDescription }}"
                     placeholder="Ej. 1 café americano gratis"
                     required
                     class="prog-input"
@@ -79,7 +83,7 @@
                     type="number"
                     id="progStamps"
                     name="requiredStamps"
-                    value="10"
+                    value="{{ fd.requiredStamps }}"
                     min="1"
                     max="50"
                     required
@@ -91,7 +95,7 @@
                 <span class="prog-label">Frecuencia de sellos permitida</span>
                 <div class="prog-rule-grid">
                     <label class="prog-rule-option">
-                        <input type="radio" name="stampRule" value="unlimited" checked class="prog-rule-input">
+                        <input type="radio" name="stampRule" value="unlimited"{{ fd.stampRule != 'one_per_day' ? ' checked' }} class="prog-rule-input">
                         <div class="prog-rule-box">
                             <strong class="prog-rule-title">Sellos ilimitados por visita</strong>
                             <p class="prog-rule-desc">El cliente puede acumular más de un sello el mismo día si vuelve a visitar o comprar.</p>
@@ -99,7 +103,7 @@
                     </label>
 
                     <label class="prog-rule-option">
-                        <input type="radio" name="stampRule" value="one_per_day" class="prog-rule-input">
+                        <input type="radio" name="stampRule" value="one_per_day"{{ fd.stampRule == 'one_per_day' ? ' checked' }} class="prog-rule-input">
                         <div class="prog-rule-box">
                             <strong class="prog-rule-title">Solo 1 sello por día</strong>
                             <p class="prog-rule-desc">Limita a máximo 1 sello al día por cliente aunque visite dos veces el mismo día.</p>

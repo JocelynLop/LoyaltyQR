@@ -10,7 +10,7 @@
 
 {% block page_stylesheets %}
     {% include 'customer/_pwa_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261227c">
 {% endblock %}
 
 {% block body %}
@@ -35,7 +35,7 @@
                         <li class="card-history-item">
                             <div>
                                 <span class="card-history-note">{{ tx.note ?: (tx.type == 'redeem' ? 'Recompensa canjeada' : 'Sello agregado') }}</span>
-                                <span class="card-history-date">{{ tx.createdAt ? tx.createdAt|date('d/m/Y H:i') : '' }}</span>
+                                <span class="card-history-date">{% if tx.createdAt %}{{ tx.createdAt|date('d/m/Y') }}{% if tx.createdAt|date('H:i') != '00:00' %} {{ tx.createdAt|date('H:i') }}{% endif %}{% endif %}</span>
                             </div>
                             <strong class="card-history-delta {{ tx.stampsDelta < 0 ? 'is-negative' : 'is-positive' }}">
                                 {{ tx.stampsDelta > 0 ? '+' ~ tx.stampsDelta : tx.stampsDelta }}

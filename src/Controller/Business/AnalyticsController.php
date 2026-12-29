@@ -3,6 +3,7 @@
 namespace App\Controller\Business;
 
 use App\Entity\Business;
+use App\Entity\Customer;
 use App\Repository\LoyaltyCardRepository;
 use App\Repository\StampTransactionRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -14,9 +15,11 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 /**
  * Analíticas de clientes del negocio (`/dashboard/analiticas`).
  *
- * Todo se calcula en PHP a partir de las tarjetas y transacciones del negocio (igual que
- * `BusinessDashboardController::movements`), sin agregaciones SQL adicionales: el volumen
- * esperado por negocio (decenas/cientos de tarjetas) hace innecesaria esa complejidad.
+ * Rendimiento (2026-12-27): todos los totales se calculan con agregaciones SQL
+ * (`LoyaltyCardRepository::findAnalyticsForBusiness()` y
+ * `StampTransactionRepository::findDailyStampAndRedeemTotals()`). Antes se cargaban todas las
+ * tarjetas y todos los movimientos del periodo como entidades (con 20,000 clientes y
+ * "365 días" eran ~9 s); el resultado mostrado es idéntico.
  *
  * Series de tiempo (tarjetas nuevas, sellos otorgados, premios canjeados) cubren el periodo
  * elegido (`?days=30|90|365`, por defecto 30). Las tasas y totales de "Tarjetas emitidas" /
@@ -56,98 +59,56 @@ class AnalyticsController extends AbstractController
         $todayStart = $now->setTime(0, 0, 0);
         $periodStart = $todayStart->modify(sprintf('-%d days', $days - 1));
 
-        $cards = $cardRepository->findBy(['business' => $business], ['id' => 'ASC']);
-        $transactions = $transactionRepository->findByBusinessFiltered($business, $periodStart);
+        $tomorrowStart = $todayStart->modify('+1 day');
+        $aggregates = $cardRepository->findAnalyticsForBusiness($business, $periodStart, $tomorrowStart);
+        $dailyTotals = $transactionRepository->findDailyStampAndRedeemTotals($business, $periodStart, $tomorrowStart);
 
         // --- KPIs históricos (desde siempre, no solo el periodo elegido) ---
-        $totalRedeemedAllTime = 0;
-        $readyNowCount = 0;
-        foreach ($cards as $card) {
-            $totalRedeemedAllTime += $card->getRedeemedCount() ?? 0;
-            if ($card->getStatus() === 'reward_ready') {
-                $readyNowCount++;
-            }
-        }
+        $totalRedeemedAllTime = $aggregates['totals']['redeemed'];
+        $readyNowCount = $aggregates['totals']['readyNow'];
         $completedCycles = $totalRedeemedAllTime + $readyNowCount;
         $redemptionRate = $completedCycles > 0 ? $totalRedeemedAllTime / $completedCycles : null;
 
-        // --- Series diarias del periodo elegido ---
+        // --- Series diarias del periodo elegido (días sin actividad en 0) ---
         $dateKeys = [];
         for ($i = 0; $i < $days; $i++) {
             $dateKeys[] = $periodStart->modify("+{$i} days")->format('Y-m-d');
         }
 
-        $newCardsByDay = array_fill_keys($dateKeys, 0);
-        $stampsByDay = array_fill_keys($dateKeys, 0);
-        $redeemsByDay = array_fill_keys($dateKeys, 0);
-
-        foreach ($cards as $card) {
-            $key = $card->getCreatedAt()->format('Y-m-d');
-            if (isset($newCardsByDay[$key])) {
-                $newCardsByDay[$key]++;
-            }
+        $newCardsByDay = [];
+        $stampsByDay = [];
+        $redeemsByDay = [];
+        foreach ($dateKeys as $key) {
+            $newCardsByDay[$key] = $aggregates['newCardsByDay'][$key] ?? 0;
+            $stampsByDay[$key] = $dailyTotals[$key]['stamps'] ?? 0;
+            $redeemsByDay[$key] = $dailyTotals[$key]['redeems'] ?? 0;
         }
 
-        foreach ($transactions as $tx) {
-            $key = ($tx->getCreatedAt() ?? $now)->format('Y-m-d');
-            if (!isset($stampsByDay[$key])) {
-                continue;
-            }
-            if ($tx->getType() === 'redeem') {
-                $redeemsByDay[$key]++;
-            } else {
-                $stampsByDay[$key] += max(0, $tx->getStampsDelta() ?? 0);
-            }
-        }
-
-        // --- Programas con más tarjetas emitidas ---
-        $programCounts = [];
-        foreach ($cards as $card) {
-            $program = $card->getProgram();
-            if ($program === null) {
-                continue;
-            }
-            $pid = $program->getId();
-            if (!isset($programCounts[$pid])) {
-                $programCounts[$pid] = ['title' => $program->getTitle(), 'count' => 0];
-            }
-            $programCounts[$pid]['count']++;
-        }
-        usort($programCounts, static fn (array $a, array $b): int => $b['count'] <=> $a['count']);
-        $topPrograms = array_slice($programCounts, 0, 6);
+        // --- Programas con más tarjetas emitidas (top 6) ---
+        $topPrograms = $aggregates['topPrograms'];
 
         // --- Segmentación (solo si el negocio pide ese dato) ---
-        $uniqueCustomers = [];
-        foreach ($cards as $card) {
-            $customer = $card->getCustomer();
-            if ($customer !== null) {
-                $uniqueCustomers[$customer->getId()] = $customer;
-            }
-        }
-
         $showSexChart = $business->getAskSex() !== 'off';
         $sexCounts = ['Mujer' => 0, 'Hombre' => 0, 'Otro' => 0, 'No especificado' => 0];
         if ($showSexChart) {
-            foreach ($uniqueCustomers as $customer) {
-                $sex = $customer->getSex();
-                $label = match ($sex) {
-                    'female', 'Mujer' => 'Mujer',
-                    'male', 'Hombre' => 'Hombre',
-                    null, '' => 'No especificado',
-                    default => 'Otro',
+            foreach ($aggregates['sexCounts'] as $row) {
+                // El registro guarda `F`/`M`/`O` (antes este match esperaba `female`/`male` y todos
+                // los clientes caían en "Otro"); `normalizeSex()` acepta ambos formatos.
+                $label = match (Customer::normalizeSex($row['sex'])) {
+                    'F' => 'Mujer',
+                    'M' => 'Hombre',
+                    'O' => 'Otro',
+                    default => ($row['sex'] === null || trim($row['sex']) === '') ? 'No especificado' : 'Otro',
                 };
-                $sexCounts[$label]++;
+                $sexCounts[$label] += $row['total'];
             }
         }
 
         $showBirthdateChart = $business->getAskBirthdate() !== 'off';
         $birthMonthCounts = array_fill(1, 12, 0);
         if ($showBirthdateChart) {
-            foreach ($uniqueCustomers as $customer) {
-                $month = $customer->getBirthMonth();
-                if ($month !== null && $month >= 1 && $month <= 12) {
-                    $birthMonthCounts[$month]++;
-                }
+            foreach ($aggregates['birthMonthCounts'] as $month => $total) {
+                $birthMonthCounts[$month] = $total;
             }
         }
 
@@ -167,15 +128,15 @@ class AnalyticsController extends AbstractController
         return $this->render('business/analytics.html.twig', [
             'business' => $business,
             'days' => $days,
-            'totalCustomers' => count($uniqueCustomers),
-            'totalCardsIssued' => count($cards),
+            'totalCustomers' => $aggregates['totals']['customers'],
+            'totalCardsIssued' => $aggregates['totals']['cards'],
             'stampsInPeriod' => array_sum($stampsByDay),
             'redeemsInPeriod' => array_sum($redeemsByDay),
             'redemptionRate' => $redemptionRate,
             'showSexChart' => $showSexChart,
             'showBirthdateChart' => $showBirthdateChart,
             'hasPrograms' => count($topPrograms) > 0,
-            'hasCards' => count($cards) > 0,
+            'hasCards' => $aggregates['totals']['cards'] > 0,
             'chartDataJson' => json_encode(
                 $chartPayload,
                 JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT,

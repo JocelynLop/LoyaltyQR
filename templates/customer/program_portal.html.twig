@@ -7,6 +7,8 @@
     (identidad global del cliente). Si el teléfono ya existe se reutiliza esa cuenta y solo
     se emite la tarjeta del programa si hacía falta; si ya hay sesión de cliente activa
     (dispositivo recordado), el controlador ni siquiera llega a renderizar esta vista.
+    `businessSessionActive`: el navegador tiene una sesión de negocio abierta; se registra la
+    tarjeta, pero no se inicia la sesión del cliente (aviso abajo).
     Los campos opcionales (correo, sexo, fecha de nacimiento) solo se muestran según la
     configuración del negocio (`askEmail`/`askSex`/`askBirthdate`: off|optional|required).
 #}
@@ -15,7 +17,7 @@
 
 {% block page_stylesheets %}
     {% include 'customer/_pwa_head.html.twig' %}
-    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/customer-portal.css') }}?v=20261227c">
 {% endblock %}
 
 {% block body %}
@@ -55,7 +57,7 @@
         <section class="cust-card">
             <p class="cust-panel-intro">
                 Obtén tu tarjeta digital en segundos para acumular sellos en <strong>{{ business.businessName }}</strong>.
-                Si ya tienes cuenta con este WhatsApp, solo se abrirá tu tarjeta.
+                Si ya tienes cuenta, escribe tu nombre y WhatsApp tal como los registraste y se abrirá tu tarjeta.
             </p>
 
             {% if error %}
@@ -64,6 +66,15 @@
                 </div>
             {% endif %}
 
+            {# Negocio con sesión abierta en este navegador: puede registrar al cliente, pero su
+               sesión de cliente no se inicia aquí para no cerrar la del negocio (ver controlador). #}
+            {% if businessSessionActive ?? false %}
+                <div class="cust-alert cust-alert--success" role="status">
+                    Tienes una sesión de negocio abierta en este navegador. Puedes registrar al cliente, pero su sesión no se iniciará aquí: el cliente debe entrar desde su propio teléfono.
+                </div>
+            {% endif %}
+
+            {% if not (limitReached ?? false) %}
             <form method="post" class="cust-form">
                 <input type="hidden" name="_token" value="{{ csrf_token('customer_portal_' ~ program.qrToken) }}">
 
@@ -89,11 +100,19 @@
                         name="phone"
                         value="{{ formData.phone }}"
                         placeholder="Ej. 5512345678"
-                        autocomplete="tel"
+                        autocomplete="tel-national"
+                        inputmode="numeric"
+                        maxlength="10"
+                        pattern="[0-9]{10}"
+                        title="Únicamente 10 dígitos, sin código de país"
+                        data-phone-input
                         required
+                        aria-describedby="custPhoneHint"
                         class="cust-input"
                     >
-                    <span class="cust-field-hint">Es tu identificador único: úsalo siempre para acceder a todas tus tarjetas.</span>
+                    {# Solo números y exactamente 10 (App\Util\PhoneNumber::isValid). `data-phone-input`
+                       (app-base.js) borra al vuelo cualquier signo y corta a 10; el servidor lo vuelve a validar. #}
+                    <span class="cust-field-hint" id="custPhoneHint">Únicamente 10 dígitos, sin código de país (ej. 2291234567). Es tu identificador único: úsalo siempre para acceder a todas tus tarjetas.</span>
                 </div>
 
                 {% if business.askEmail != 'off' %}
@@ -149,6 +168,7 @@
                     Obtener mi tarjeta
                 </button>
             </form>
+            {% endif %}
 
             <div class="cust-footer-links">
                 <a href="{{ path('app_customer_access') }}" class="cust-link">

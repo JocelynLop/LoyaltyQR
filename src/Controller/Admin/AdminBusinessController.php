@@ -5,6 +5,7 @@ namespace App\Controller\Admin;
 use App\Entity\Business;
 use App\Form\AdminBusinessType;
 use App\Repository\BusinessRepository;
+use App\Repository\LoyaltyCardRepository;
 use App\Repository\RewardProgramRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -30,34 +31,57 @@ class AdminBusinessController extends AbstractController
 {
     private const PER_PAGE = 20;
 
+    /**
+     * Listado de negocios (20 por página, orden alfabético, búsqueda por nombre/usuario/correo
+     * o número de cuenta `LQ-00001`, que se muestra bajo el nombre).
+     *
+     * Rendimiento (2026-12-27): la página se corta en SQL (`COUNT` + `LIMIT`), ya no cargando
+     * todos los negocios para hacer `array_slice`, y los conteos de programas activos y
+     * tarjetas salen en dos consultas agrupadas para los negocios visibles (antes eran dos
+     * consultas por fila). Sin `LOWER()`: la collation ya ignora mayúsculas.
+     */
     #[Route('', name: 'app_admin_dashboard', methods: ['GET'])]
     public function index(
         Request $request,
         BusinessRepository $businessRepository,
         RewardProgramRepository $programRepository,
+        LoyaltyCardRepository $cardRepository,
     ): Response {
         $search = trim($request->query->getString('q', ''));
         $page = max(1, $request->query->getInt('page', 1));
 
-        $qb = $businessRepository->createQueryBuilder('b')->orderBy('b.businessName', 'ASC');
+        $qb = $businessRepository->createQueryBuilder('b');
         if ($search !== '') {
-            $qb->andWhere('LOWER(b.businessName) LIKE :q OR LOWER(b.username) LIKE :q OR LOWER(b.email) LIKE :q')
-                ->setParameter('q', '%' . mb_strtolower($search) . '%');
+            // También por número de cuenta (`LQ-00001`): es la referencia que el negocio pone en
+            // sus transferencias, así el admin lo ubica directo al revisar un pago.
+            $qb->andWhere('b.businessName LIKE :q OR b.username LIKE :q OR b.email LIKE :q OR b.customerNumber LIKE :q')
+                ->setParameter('q', '%' . addcslashes($search, '%_') . '%');
         }
-        $allBusinesses = $qb->getQuery()->getResult();
 
-        $total = count($allBusinesses);
+        $total = (int) (clone $qb)->select('COUNT(b.id)')->getQuery()->getSingleScalarResult();
         $totalPages = max(1, (int) ceil($total / self::PER_PAGE));
         if ($page > $totalPages) {
             $page = $totalPages;
         }
-        $pagedBusinesses = array_slice($allBusinesses, ($page - 1) * self::PER_PAGE, self::PER_PAGE);
+
+        /** @var list<Business> $pagedBusinesses */
+        $pagedBusinesses = $qb
+            ->orderBy('b.businessName', 'ASC')
+            ->addOrderBy('b.id', 'ASC')
+            ->setFirstResult(($page - 1) * self::PER_PAGE)
+            ->setMaxResults(self::PER_PAGE)
+            ->getQuery()
+            ->getResult();
+
+        $ids = array_map(static fn (Business $business): int => (int) $business->getId(), $pagedBusinesses);
+        $activePrograms = $programRepository->countActiveByBusinessIds($ids);
+        $cardCounts = $cardRepository->countByBusinessIds($ids);
 
         $rows = array_map(
             static fn (Business $business) => [
                 'business' => $business,
-                'activePrograms' => $programRepository->countActiveByBusiness($business),
-                'cardCount' => $business->getLoyaltyCards()->count(),
+                'activePrograms' => $activePrograms[(int) $business->getId()] ?? 0,
+                'cardCount' => $cardCounts[(int) $business->getId()] ?? 0,
             ],
             $pagedBusinesses,
         );

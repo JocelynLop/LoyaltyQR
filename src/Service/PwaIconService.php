@@ -32,7 +32,7 @@ class PwaIconService
     public function generatePng(Business $business, int $size): string
     {
         $canvas = imagecreatetruecolor($size, $size);
-        [$r, $g, $b] = $this->hexToRgb($business->getPrimaryColor());
+        [$r, $g, $b] = $this->hexToRgb($business->getBrandColor());
         $bgColor = imagecolorallocate($canvas, $r, $g, $b);
         imagefill($canvas, 0, 0, $bgColor);
 
@@ -60,7 +60,7 @@ class PwaIconService
         return substr(md5(implode('|', [
             $business->getId(),
             $business->getBusinessName(),
-            $business->getPrimaryColor(),
+            $business->getBrandColor(),
             $business->getLogoPath(),
             $logoStamp,
         ])), 0, 16);
@@ -129,7 +129,7 @@ class PwaIconService
     {
         $hex = ltrim((string) $hex, '#');
         if (!preg_match('/^[0-9a-fA-F]{6}$/', $hex)) {
-            return [0x0f, 0x17, 0x2a]; // navy por defecto, igual que el resto de la app
+            return [0x1e, 0x3a, 0x8a]; // Business::DEFAULT_PRIMARY_COLOR (getBrandColor() ya lo garantiza)
         }
 
         return [hexdec(substr($hex, 0, 2)), hexdec(substr($hex, 2, 2)), hexdec(substr($hex, 4, 2))];

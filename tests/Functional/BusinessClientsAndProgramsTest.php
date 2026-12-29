@@ -55,6 +55,23 @@ class BusinessClientsAndProgramsTest extends WebTestCase
         $this->assertStringContainsString('dash-qr-frame--lg', $programsContent);
     }
 
+    public function testSummaryCountsOnlyActivePrograms(): void
+    {
+        $business = $this->createBusiness('conteo-programas@example.com');
+        $this->createProgram($business);
+        $archived = $this->createProgram($business);
+        $archived->setIsActive(false);
+        $this->em->flush();
+        $this->client->loginUser($business);
+
+        $this->client->request('GET', '/dashboard/live-data');
+        $json = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(1, $json['stats']['programs'], 'Los programas archivados no cuentan en el resumen.');
+
+        $crawler = $this->client->request('GET', '/dashboard');
+        $this->assertSame('1', trim($crawler->filter('[data-live-stat="programs"]')->text()));
+    }
+
     public function testClientsListShowsCustomerWithLinkToDetail(): void
     {
         $business = $this->createBusiness('negocio-clientes@example.com');

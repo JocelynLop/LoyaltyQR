@@ -11,7 +11,7 @@
 {% block title %}Movimientos — {{ business.businessName }}{% endblock %}
 
 {% block page_stylesheets %}
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261211">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}?v=20261228b">
 {% endblock %}
 
 {% block body %}
@@ -212,7 +212,7 @@
                                 {% for tx in group.items %}
                                     {% set card = tx.loyaltyCard %}
                                     <tr>
-                                        <td class="dash-td-strong">{{ tx.createdAt ? tx.createdAt|date('d/m/Y') : '-' }}</td>
+                                        <td class="dash-td-strong">{% if tx.createdAt %}{{ tx.createdAt|date('d/m/Y') }}{% if tx.createdAt|date('H:i') != '00:00' %} {{ tx.createdAt|date('H:i') }}{% endif %}{% else %}-{% endif %}</td>
                                         <td>
                                             <div class="dash-td-strong">{{ card.customer.name }}</div>
                                             <div class="dash-td-sub">{{ card.customer.phone }}</div>
